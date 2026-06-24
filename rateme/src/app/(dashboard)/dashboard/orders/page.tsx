@@ -45,38 +45,23 @@ import { useDashboard } from "@/app/(dashboard)/dashboard-context";
 import { useCallback } from "react";
 
 export default function OrdersPage() {
-  const { branchId, loading: contextLoading } = useDashboard();
-  const [orders, setOrders] = useState<Order[]>([]);
+  const { branchId, loading: contextLoading, orders: cachedOrders, ordersLoading, fetchOrders } = useDashboard();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "PENDING" | "PREPARING" | "READY" | "DELIVERED">("ALL");
   const [modeFilter, setModeFilter] = useState<"ALL" | "DINE_IN" | "ONLINE_PAYMENT" | "PICKUP" | "WHATSAPP">("ALL");
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const orders = (cachedOrders || []) as Order[];
+  const loading = ordersLoading && orders.length === 0;
+
   const loadOrders = useCallback(async () => {
-    if (!branchId) return;
-    try {
-      setLoading(true);
-      const ordersRes = await getOrders(branchId);
-      if (!ordersRes.success) {
-        setError(ordersRes.error || "Failed to load orders");
-        return;
-      }
-      setOrders(ordersRes.data as Order[]);
-      setError(null);
-    } catch (err: unknown) {
-      console.error("Failed to load orders:", err);
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setLoading(false);
-    }
-  }, [branchId]);
+    fetchOrders(true);
+  }, [fetchOrders]);
 
   useEffect(() => {
-    if (contextLoading) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    loadOrders();
-  }, [branchId, contextLoading, loadOrders]);
+    if (contextLoading || !branchId) return;
+    fetchOrders();
+  }, [branchId, contextLoading, fetchOrders]);
 
   // Lifecycle transitions
   const advanceOrderStatus = async (orderId: string, currentStatus: string) => {

@@ -36,10 +36,10 @@ interface SidebarItem {
 
 const sidebarItems: SidebarItem[] = [
   { name: "Overview", href: "/dashboard/overview", icon: LayoutDashboard },
-  { name: "Reviews", href: "/dashboard/reviews", icon: Star, badge: "12" },
+  { name: "Reviews", href: "/dashboard/reviews", icon: Star },
   { name: "QR Codes", href: "/dashboard/qr-codes", icon: ScanLine },
   { name: "Digital Menu", href: "/dashboard/menu", icon: UtensilsCrossed },
-  { name: "Orders", href: "/dashboard/orders", icon: ShoppingCart, badge: "5" },
+  { name: "Orders", href: "/dashboard/orders", icon: ShoppingCart },
   { name: "Analytics", href: "/dashboard/analytics", icon: BarChart3 },
   { name: "Feedback", href: "/dashboard/feedback", icon: MessageSquare },
 ];
@@ -56,7 +56,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 }
 
 function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
-  const { businessName, userName, userEmail, userInitials, loading, error } = useDashboard();
+  const { businessName, userName, userEmail, userInitials, loading, error, reviewCount, activeOrderCount } = useDashboard();
   const pathname = usePathname();
   const router = useRouter();
   const [darkMode, setDarkMode] = useState(false);
@@ -197,6 +197,12 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
         <div className="flex items-center px-4 sm:px-6 py-3 gap-3 min-w-max max-w-6xl mx-auto w-full">
           {sidebarItems.map((item) => {
             const isActive = pathname === item.href || pathname.startsWith(item.href + "/");
+            let badgeValue = item.badge;
+            if (item.name === "Reviews") {
+              badgeValue = reviewCount > 0 ? String(reviewCount) : undefined;
+            } else if (item.name === "Orders") {
+              badgeValue = activeOrderCount > 0 ? String(activeOrderCount) : undefined;
+            }
             return (
               <Link
                 key={item.name}
@@ -210,9 +216,9 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
               >
                 <item.icon className={cn("w-[18px] h-[18px]", isActive ? "text-[var(--color-primary-500)]" : "text-[var(--text-muted)]")} />
                 {item.name}
-                {item.badge && (
+                {badgeValue && (
                   <span className="ml-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold bg-[var(--color-primary-500)]/20 text-[var(--color-primary-500)] border border-[var(--color-primary-500)]/20">
-                    {item.badge}
+                    {badgeValue}
                   </span>
                 )}
               </Link>

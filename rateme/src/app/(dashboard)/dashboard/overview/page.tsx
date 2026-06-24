@@ -100,11 +100,9 @@ interface OverviewData {
 }
 
 export default function OverviewPage() {
-  const { branchId, userName, businessName, loading: contextLoading } = useDashboard();
+  const { branchId, userName, businessName, loading: contextLoading, overviewData, overviewLoading, fetchOverview } = useDashboard();
   const [mounted, setMounted] = useState(false);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [dashboardData, setDashboardData] = useState<OverviewData | null>(null);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -113,28 +111,11 @@ export default function OverviewPage() {
 
   useEffect(() => {
     if (contextLoading || !branchId) return;
+    fetchOverview();
+  }, [branchId, contextLoading, fetchOverview]);
 
-    const loadDashboard = async () => {
-      try {
-        setLoading(true);
-        const overviewRes = await getOverviewData(branchId);
-        if (!overviewRes.success) {
-          setError(overviewRes.error || "Failed to load dashboard metrics");
-          return;
-        }
-
-        setDashboardData(overviewRes.data);
-        setError(null);
-      } catch (err: unknown) {
-        console.error("Failed to load dashboard overview:", err);
-        setError(err instanceof Error ? err.message : String(err));
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    loadDashboard();
-  }, [branchId, contextLoading]);
+  const loading = overviewLoading && !overviewData;
+  const dashboardData = overviewData;
 
   if (loading) {
     return (

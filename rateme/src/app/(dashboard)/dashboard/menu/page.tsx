@@ -77,13 +77,11 @@ import { useDashboard } from "@/app/(dashboard)/dashboard-context";
 import { useCallback } from "react";
 
 export default function MenuManagementPage() {
-  const { branchId, businessSlug, loading: contextLoading } = useDashboard();
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
+  const { branchId, businessSlug, loading: contextLoading, menuData: cachedMenu, menuLoading, fetchMenu } = useDashboard();
   const [showAddModal, setShowAddModal] = useState(false);
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [error, setError] = useState<string | null>(null);
 
   // Form State
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
@@ -97,30 +95,17 @@ export default function MenuManagementPage() {
     active: true,
   });
 
+  const categories = (cachedMenu || []) as Category[];
+  const loading = menuLoading && categories.length === 0;
+
   const loadMenu = useCallback(async () => {
-    if (!branchId) return;
-    try {
-      setLoading(true);
-      const menuRes = await getMenuData(branchId);
-      if (!menuRes.success) {
-        setError(menuRes.error || "Failed to load menu");
-        return;
-      }
-      setCategories(menuRes.data as Category[]);
-      setError(null);
-    } catch (err: unknown) {
-      console.error("Failed to load menu data:", err);
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setLoading(false);
-    }
-  }, [branchId]);
+    fetchMenu(true);
+  }, [fetchMenu]);
 
   useEffect(() => {
-    if (contextLoading) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    loadMenu();
-  }, [branchId, contextLoading, loadMenu]);
+    if (contextLoading || !branchId) return;
+    fetchMenu();
+  }, [branchId, contextLoading, fetchMenu]);
 
   const totalItems = categories.reduce((sum, cat) => sum + cat.items.length, 0);
   const availableItems = categories.reduce(

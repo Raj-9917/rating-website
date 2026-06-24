@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
-import { getUserBranch } from "@/app/actions/dashboard";
+import { getUserBranch, getOverviewData, getReviews, getOrders, getMenuData } from "@/app/actions/dashboard";
 
 export interface DashboardContextType {
   branchId: string;
@@ -15,6 +15,30 @@ export interface DashboardContextType {
   loading: boolean;
   error: string | null;
   refresh: () => Promise<void>;
+  
+  // Badge counts
+  reviewCount: number;
+  activeOrderCount: number;
+  setReviewCount: React.Dispatch<React.SetStateAction<number>>;
+  setActiveOrderCount: React.Dispatch<React.SetStateAction<number>>;
+
+  // Cache data
+  overviewData: any | null;
+  reviews: any[] | null;
+  orders: any[] | null;
+  menuData: any[] | null;
+
+  // Cache loading
+  overviewLoading: boolean;
+  reviewsLoading: boolean;
+  ordersLoading: boolean;
+  menuLoading: boolean;
+
+  // Fetch actions
+  fetchOverview: (force?: boolean) => Promise<void>;
+  fetchReviews: (force?: boolean) => Promise<void>;
+  fetchOrders: (force?: boolean) => Promise<void>;
+  fetchMenu: (force?: boolean) => Promise<void>;
 }
 
 const DashboardContext = createContext<DashboardContextType | undefined>(undefined);
@@ -30,6 +54,136 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
   const [userInitials, setUserInitials] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Dynamic badge counts
+  const [reviewCount, setReviewCount] = useState(0);
+  const [activeOrderCount, setActiveOrderCount] = useState(0);
+
+  // Cached data state
+  const [overviewData, setOverviewData] = useState<any | null>(null);
+  const [reviews, setReviews] = useState<any[] | null>(null);
+  const [orders, setOrders] = useState<any[] | null>(null);
+  const [menuData, setMenuData] = useState<any[] | null>(null);
+
+  // Loading states
+  const [overviewLoading, setOverviewLoading] = useState(false);
+  const [reviewsLoading, setReviewsLoading] = useState(false);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [menuLoading, setMenuLoading] = useState(false);
+
+  const fetchOverview = useCallback(async (force = false) => {
+    if (!branchId) return;
+    if (overviewLoading) return;
+    if (overviewData && !force) {
+      getOverviewData(branchId).then((res) => {
+        if (res.success) {
+          setOverviewData(res.data);
+          if (res.data?.stats?.activeOrders !== undefined) {
+            setActiveOrderCount(parseInt(res.data.stats.activeOrders, 10) || 0);
+          }
+          if (res.data?.stats?.totalReviews !== undefined) {
+            setReviewCount(parseInt(res.data.stats.totalReviews, 10) || 0);
+          }
+        }
+      }).catch(err => console.error("Revalidate overview error:", err));
+      return;
+    }
+    try {
+      setOverviewLoading(true);
+      const res = await getOverviewData(branchId);
+      if (res.success) {
+        setOverviewData(res.data);
+        if (res.data?.stats?.activeOrders !== undefined) {
+          setActiveOrderCount(parseInt(res.data.stats.activeOrders, 10) || 0);
+        }
+        if (res.data?.stats?.totalReviews !== undefined) {
+          setReviewCount(parseInt(res.data.stats.totalReviews, 10) || 0);
+        }
+      }
+    } catch (err) {
+      console.error("fetchOverview error:", err);
+    } finally {
+      setOverviewLoading(false);
+    }
+  }, [branchId, overviewData, overviewLoading]);
+
+  const fetchReviews = useCallback(async (force = false) => {
+    if (!branchId) return;
+    if (reviewsLoading) return;
+    if (reviews && !force) {
+      getReviews(branchId).then((res) => {
+        if (res.success) {
+          setReviews(res.data);
+          setReviewCount(res.data.length);
+        }
+      }).catch(err => console.error("Revalidate reviews error:", err));
+      return;
+    }
+    try {
+      setReviewsLoading(true);
+      const res = await getReviews(branchId);
+      if (res.success) {
+        setReviews(res.data);
+        setReviewCount(res.data.length);
+      }
+    } catch (err) {
+      console.error("fetchReviews error:", err);
+    } finally {
+      setReviewsLoading(false);
+    }
+  }, [branchId, reviews, reviewsLoading]);
+
+  const fetchOrders = useCallback(async (force = false) => {
+    if (!branchId) return;
+    if (ordersLoading) return;
+    if (orders && !force) {
+      getOrders(branchId).then((res) => {
+        if (res.success) {
+          setOrders(res.data);
+          const active = res.data.filter((o: any) => !["DELIVERED", "CANCELLED"].includes(o.status)).length;
+          setActiveOrderCount(active);
+        }
+      }).catch(err => console.error("Revalidate orders error:", err));
+      return;
+    }
+    try {
+      setOrdersLoading(true);
+      const res = await getOrders(branchId);
+      if (res.success) {
+        setOrders(res.data);
+        const active = res.data.filter((o: any) => !["DELIVERED", "CANCELLED"].includes(o.status)).length;
+        setActiveOrderCount(active);
+      }
+    } catch (err) {
+      console.error("fetchOrders error:", err);
+    } finally {
+      setOrdersLoading(false);
+    }
+  }, [branchId, orders, ordersLoading]);
+
+  const fetchMenu = useCallback(async (force = false) => {
+    if (!branchId) return;
+    if (menuLoading) return;
+    if (menuData && !force) {
+      getMenuData(branchId).then((res) => {
+        if (res.success) {
+          setMenuData(res.data);
+        }
+      }).catch(err => console.error("Revalidate menu error:", err));
+      return;
+    }
+    try {
+      setMenuLoading(true);
+      const res = await getMenuData(branchId);
+      if (res.success) {
+        setMenuData(res.data);
+      }
+    } catch (err) {
+      console.error("fetchMenu error:", err);
+    } finally {
+      setMenuLoading(false);
+    }
+  }, [branchId, menuData, menuLoading]);
 
   const fetchDetails = useCallback(async () => {
     try {
@@ -54,6 +208,15 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
         setUserInitials(initials);
 
         setUserEmail(branchRes.data.userEmail || "");
+        
+        // Set initial badge counts from the user branch result
+        if (branchRes.data.reviewCount !== undefined) {
+          setReviewCount(branchRes.data.reviewCount);
+        }
+        if (branchRes.data.activeOrderCount !== undefined) {
+          setActiveOrderCount(branchRes.data.activeOrderCount);
+        }
+        
         setError(null);
       } else {
         setError(branchRes.error || "Failed to resolve user branch details.");
@@ -93,6 +256,22 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
         loading,
         error,
         refresh: fetchDetails,
+        reviewCount,
+        activeOrderCount,
+        setReviewCount,
+        setActiveOrderCount,
+        overviewData,
+        reviews,
+        orders,
+        menuData,
+        overviewLoading,
+        reviewsLoading,
+        ordersLoading,
+        menuLoading,
+        fetchOverview,
+        fetchReviews,
+        fetchOrders,
+        fetchMenu,
       }}
     >
       {children}

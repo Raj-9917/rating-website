@@ -92,6 +92,18 @@ export async function getUserBranch() {
       });
     }
 
+    // Get actual counts for badges
+    const reviewCount = await prisma.review.count({
+      where: { branchId: branch.id },
+    });
+
+    const activeOrderCount = await prisma.order.count({
+      where: {
+        branchId: branch.id,
+        status: { notIn: ["DELIVERED", "CANCELLED"] },
+      },
+    });
+
     return {
       success: true as const,
       data: {
@@ -103,6 +115,8 @@ export async function getUserBranch() {
         businessSlug: business.slug,
         branchId: branch.id,
         branchName: branch.name,
+        reviewCount,
+        activeOrderCount,
       },
     };
   } catch (error: unknown) {

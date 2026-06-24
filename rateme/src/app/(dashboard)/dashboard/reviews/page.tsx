@@ -45,8 +45,7 @@ const fadeInUp = {
 };
 
 export default function ReviewsPage() {
-  const { branchId, loading: contextLoading } = useDashboard();
-  const [reviews, setReviews] = useState<Review[]>([]);
+  const { branchId, loading: contextLoading, reviews: cachedReviews, reviewsLoading, fetchReviews } = useDashboard();
   const [search, setSearch] = useState("");
   const [ratingFilter, setRatingFilter] = useState<number | "ALL">("ALL");
   const [sourceFilter, setSourceFilter] = useState<"ALL" | "INTERNAL" | "GOOGLE">("ALL");
@@ -57,39 +56,28 @@ export default function ReviewsPage() {
 
   const [replyTextMap, setReplyTextMap] = useState<Record<string, string>>({});
   const [aiGeneratingMap, setAiGeneratingMap] = useState<Record<string, boolean>>({});
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const [submitting, setSubmitting] = useState(false);
+
+  const reviews = (cachedReviews || []) as Review[];
+  const loading = (reviewsLoading && reviews.length === 0) || submitting;
+
   const loadReviews = useCallback(async () => {
-    if (!branchId) return;
-    try {
-      setLoading(true);
-      const reviewsRes = await getReviews(branchId);
-      if (!reviewsRes.success) {
-        setError(reviewsRes.error || "Failed to load reviews");
-        return;
-      }
-      setReviews(reviewsRes.data as Review[]);
-      setError(null);
-    } catch (err: unknown) {
-      console.error("Failed to load reviews:", err);
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setLoading(false);
-    }
-  }, [branchId]);
+    fetchReviews(true);
+  }, [fetchReviews]);
 
   useEffect(() => {
-    if (contextLoading) return;
-    loadReviews();
-  }, [branchId, contextLoading, loadReviews]);
+    if (contextLoading || !branchId) return;
+    fetchReviews();
+  }, [branchId, contextLoading, fetchReviews]);
 
   const handleReplySubmit = async (reviewId: string) => {
     const text = replyTextMap[reviewId];
     if (!text || !text.trim()) return;
 
     try {
-      setLoading(true);
+      setSubmitting(true);
       const res = await replyToReview(reviewId, text);
       if (res.success) {
         setReplyTextMap((prev) => ({ ...prev, [reviewId]: "" }));
@@ -100,7 +88,7 @@ export default function ReviewsPage() {
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : String(err));
     } finally {
-      setLoading(false);
+      setSubmitting(false);
     }
   };
 
@@ -111,7 +99,7 @@ export default function ReviewsPage() {
     const newStatus: "VISIBLE" | "FLAGGED" | "HIDDEN_BY_ADMIN" = review.status === "FLAGGED" ? "VISIBLE" : "FLAGGED";
 
     try {
-      setLoading(true);
+      setSubmitting(true);
       const res = await flagReview(reviewId, newStatus);
       if (res.success) {
         loadReviews();
@@ -121,7 +109,7 @@ export default function ReviewsPage() {
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : String(err));
     } finally {
-      setLoading(false);
+      setSubmitting(false);
     }
   };
 
