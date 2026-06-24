@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
-import { getUserBranch, getOverviewData, getReviews, getOrders, getMenuData } from "@/app/actions/dashboard";
+import { getUserBranch, getOverviewData, getReviews, getOrders, getMenuData, getFeedback } from "@/app/actions/dashboard";
 
 export interface DashboardContextType {
   branchId: string;
@@ -27,18 +27,21 @@ export interface DashboardContextType {
   reviews: any[] | null;
   orders: any[] | null;
   menuData: any[] | null;
+  feedback: any[] | null;
 
   // Cache loading
   overviewLoading: boolean;
   reviewsLoading: boolean;
   ordersLoading: boolean;
   menuLoading: boolean;
+  feedbackLoading: boolean;
 
   // Fetch actions
   fetchOverview: (force?: boolean) => Promise<void>;
   fetchReviews: (force?: boolean) => Promise<void>;
   fetchOrders: (force?: boolean) => Promise<void>;
   fetchMenu: (force?: boolean) => Promise<void>;
+  fetchFeedback: (force?: boolean) => Promise<void>;
 }
 
 const DashboardContext = createContext<DashboardContextType | undefined>(undefined);
@@ -64,12 +67,14 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
   const [reviews, setReviews] = useState<any[] | null>(null);
   const [orders, setOrders] = useState<any[] | null>(null);
   const [menuData, setMenuData] = useState<any[] | null>(null);
+  const [feedback, setFeedback] = useState<any[] | null>(null);
 
   // Loading states
   const [overviewLoading, setOverviewLoading] = useState(false);
   const [reviewsLoading, setReviewsLoading] = useState(false);
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [menuLoading, setMenuLoading] = useState(false);
+  const [feedbackLoading, setFeedbackLoading] = useState(false);
 
   const fetchOverview = useCallback(async (force = false) => {
     if (!branchId) return;
@@ -185,6 +190,30 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     }
   }, [branchId, menuData, menuLoading]);
 
+  const fetchFeedback = useCallback(async (force = false) => {
+    if (!branchId) return;
+    if (feedbackLoading) return;
+    if (feedback && !force) {
+      getFeedback(branchId).then((res) => {
+        if (res.success) {
+          setFeedback(res.data);
+        }
+      }).catch(err => console.error("Revalidate feedback error:", err));
+      return;
+    }
+    try {
+      setFeedbackLoading(true);
+      const res = await getFeedback(branchId);
+      if (res.success) {
+        setFeedback(res.data);
+      }
+    } catch (err) {
+      console.error("fetchFeedback error:", err);
+    } finally {
+      setFeedbackLoading(false);
+    }
+  }, [branchId, feedback, feedbackLoading]);
+
   const fetchDetails = useCallback(async () => {
     try {
       setLoading(true);
@@ -226,6 +255,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
           getReviews(bId).then(res => res.success && setReviews(res.data)).catch(err => console.error("Prefetch reviews error:", err));
           getOrders(bId).then(res => res.success && setOrders(res.data)).catch(err => console.error("Prefetch orders error:", err));
           getMenuData(bId).then(res => res.success && setMenuData(res.data)).catch(err => console.error("Prefetch menu error:", err));
+          getFeedback(bId).then(res => res.success && setFeedback(res.data)).catch(err => console.error("Prefetch feedback error:", err));
         }
       } else {
         setError(branchRes.error || "Failed to resolve user branch details.");
@@ -273,14 +303,17 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
         reviews,
         orders,
         menuData,
+        feedback,
         overviewLoading,
         reviewsLoading,
         ordersLoading,
         menuLoading,
+        feedbackLoading,
         fetchOverview,
         fetchReviews,
         fetchOrders,
         fetchMenu,
+        fetchFeedback,
       }}
     >
       {children}

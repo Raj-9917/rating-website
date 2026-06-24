@@ -45,35 +45,15 @@ interface AnalyticsData {
 }
 
 export default function AnalyticsPage() {
-  const { branchId, loading: contextLoading } = useDashboard();
-  const [data, setData] = useState<AnalyticsData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const loadAnalytics = useCallback(async () => {
-    if (!branchId) return;
-    try {
-      setLoading(true);
-      const res = await getOverviewData(branchId);
-      if (res.success) {
-        setData(res.data);
-        setError(null);
-      } else {
-        setError(res.error || "Failed to load analytics trends.");
-      }
-    } catch (err: unknown) {
-      console.error(err);
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setLoading(false);
-    }
-  }, [branchId]);
+  const { branchId, loading: contextLoading, overviewData, overviewLoading, fetchOverview, error } = useDashboard();
 
   useEffect(() => {
-    if (contextLoading) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    loadAnalytics();
-  }, [branchId, contextLoading, loadAnalytics]);
+    if (contextLoading || !branchId) return;
+    fetchOverview();
+  }, [branchId, contextLoading, fetchOverview]);
+
+  const loading = overviewLoading && !overviewData;
+  const data = overviewData;
 
   if (loading) {
     return (
@@ -90,7 +70,7 @@ export default function AnalyticsPage() {
         <h3 className="text-lg font-semibold">Failed to Load Analytics</h3>
         <p className="text-sm text-[var(--text-muted)]">{error}</p>
         <button
-          onClick={loadAnalytics}
+          onClick={() => fetchOverview(true)}
           className="px-4 py-2 bg-[var(--color-error)] text-white text-xs font-semibold rounded-xl"
         >
           Retry

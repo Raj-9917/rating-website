@@ -29,47 +29,24 @@ const stagger = {
 };
 
 export default function FeedbackPage() {
-  const { branchId, loading: contextLoading } = useDashboard();
-  const [feedbacks, setFeedbacks] = useState<FeedbackItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { branchId, loading: contextLoading, feedback: cachedFeedback, feedbackLoading, fetchFeedback, error } = useDashboard();
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<string>("ALL");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
 
-  const loadFeedbacks = useCallback(async () => {
-    if (!branchId) return;
-    try {
-      setLoading(true);
-      const res = await getFeedback(branchId);
-      if (res.success) {
-        setFeedbacks(res.data as FeedbackItem[]);
-        setError(null);
-      } else {
-        setError(res.error || "Failed to load feedback.");
-      }
-    } catch (err: unknown) {
-      console.error(err);
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setLoading(false);
-    }
-  }, [branchId]);
+  const feedbacks = (cachedFeedback || []) as FeedbackItem[];
+  const loading = feedbackLoading && feedbacks.length === 0;
 
   useEffect(() => {
-    if (contextLoading) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    loadFeedbacks();
-  }, [branchId, contextLoading, loadFeedbacks]);
+    if (contextLoading || !branchId) return;
+    fetchFeedback();
+  }, [branchId, contextLoading, fetchFeedback]);
 
   const handleUpdateStatus = async (feedbackId: string, status: "NEW" | "REVIEWED" | "RESOLVED") => {
     try {
       const res = await updateFeedbackStatus(feedbackId, status);
       if (res.success) {
-        // Refresh local state
-        setFeedbacks((prev) =>
-          prev.map((fb) => (fb.id === feedbackId ? { ...fb, status } : fb))
-        );
+        fetchFeedback(true);
       } else {
         alert(res.error || "Failed to update feedback status");
       }
@@ -124,7 +101,7 @@ export default function FeedbackPage() {
         <h3 className="text-lg font-semibold">Failed to Load Feedback</h3>
         <p className="text-sm text-[var(--text-muted)]">{error}</p>
         <button
-          onClick={loadFeedbacks}
+          onClick={() => fetchFeedback(true)}
           className="px-4 py-2 bg-[var(--color-error)] text-white text-xs font-semibold rounded-xl"
         >
           Retry
