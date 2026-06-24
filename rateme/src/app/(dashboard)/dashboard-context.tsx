@@ -42,7 +42,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
         setBusinessSlug(branchRes.data.businessSlug);
         setUserId(branchRes.data.userId);
 
-        const name = branchRes.data.userName || "Owner";
+        const name = branchRes.data.userName || "User";
         setUserName(name);
         
         const initials = name
@@ -50,7 +50,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
           .map((n) => n[0])
           .join("")
           .toUpperCase()
-          .slice(0, 2) || "O";
+          .slice(0, 2) || "U";
         setUserInitials(initials);
 
         setUserEmail(branchRes.data.userEmail || "");

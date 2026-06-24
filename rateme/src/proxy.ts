@@ -1,9 +1,15 @@
-import { type NextRequest } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
 
-export default async function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
+  if (request.headers.has("next-action")) {
+    return NextResponse.next();
+  }
   return await updateSession(request);
 }
+
+export default proxy;
+
 
 export const config = {
   matcher: [
