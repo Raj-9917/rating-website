@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   QrCode,
@@ -56,10 +56,18 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 }
 
 function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
-  const { businessName, userName, userEmail, userInitials } = useDashboard();
+  const { businessName, userName, userEmail, userInitials, loading, error } = useDashboard();
   const pathname = usePathname();
+  const router = useRouter();
   const [darkMode, setDarkMode] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+
+  // Client-side authentication guard redirect
+  useEffect(() => {
+    if (!loading && error === "Not authenticated") {
+      router.push("/login");
+    }
+  }, [loading, error, router]);
 
   const toggleTheme = () => {
     const nextMode = !darkMode;
@@ -77,9 +85,9 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
     : "RM";
 
   const user = {
-    name: userName || "Owner",
-    email: userEmail || "owner@rateme.ai",
-    initials: userInitials || "OW",
+    name: userName || "User",
+    email: userEmail || "",
+    initials: userInitials || "U",
   };
 
   return (
@@ -127,12 +135,16 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
 
           {/* User Profile */}
           <div className="relative">
-            <button
-              onClick={() => setProfileOpen(!profileOpen)}
-              className="w-8 h-8 rounded-full bg-[var(--color-primary-500)] flex items-center justify-center text-white text-xs font-bold uppercase shadow-sm ring-2 ring-[var(--bg)]"
-            >
-              {user.initials}
-            </button>
+            {loading ? (
+              <div className="w-8 h-8 rounded-full bg-[var(--border)] animate-pulse border border-[var(--border)]" />
+            ) : (
+              <button
+                onClick={() => setProfileOpen(!profileOpen)}
+                className="w-8 h-8 rounded-full bg-[var(--color-primary-500)] flex items-center justify-center text-white text-xs font-bold uppercase shadow-sm ring-2 ring-[var(--bg)]"
+              >
+                {user.initials}
+              </button>
+            )}
 
             <AnimatePresence>
               {profileOpen && (
