@@ -179,11 +179,18 @@ export default function OverviewPage() {
     );
   }
 
+  const parseNumberString = (str: string | undefined | null): number => {
+    if (!str) return 0;
+    const clean = str.replace(/[^0-9.]/g, "");
+    const num = parseFloat(clean);
+    return isNaN(num) ? 0 : num;
+  };
+
   const stats = [
     {
       title: "Total QR Scans",
       value: dashboardData?.stats?.totalScans || "0",
-      change: parseInt(dashboardData?.stats?.totalScans || "0", 10) > 0 ? "+18.2%" : "",
+      change: parseNumberString(dashboardData?.stats?.totalScans) > 0 ? "+18.2%" : "",
       trend: "up",
       icon: ScanLine,
       color: "var(--color-primary-500)",
@@ -192,7 +199,7 @@ export default function OverviewPage() {
     {
       title: "Total Reviews",
       value: dashboardData?.stats?.totalReviews || "0",
-      change: parseInt(dashboardData?.stats?.totalReviews || "0", 10) > 0 ? "+12.5%" : "",
+      change: parseNumberString(dashboardData?.stats?.totalReviews) > 0 ? "+12.5%" : "",
       trend: "up",
       icon: Star,
       color: "var(--color-star)",
@@ -201,7 +208,7 @@ export default function OverviewPage() {
     {
       title: "Avg. Rating",
       value: dashboardData?.stats?.avgRating || "0.0",
-      change: parseFloat(dashboardData?.stats?.avgRating || "0.0") > 0 ? "+0.3" : "",
+      change: parseNumberString(dashboardData?.stats?.avgRating) > 0 ? "+0.3" : "",
       trend: "up",
       icon: TrendingUp,
       color: "var(--color-success)",
@@ -210,7 +217,7 @@ export default function OverviewPage() {
     {
       title: "Menu Views",
       value: dashboardData?.stats?.menuViews || "0",
-      change: parseInt(dashboardData?.stats?.menuViews || "0", 10) > 0 ? "+24.1%" : "",
+      change: parseNumberString(dashboardData?.stats?.menuViews) > 0 ? "+24.1%" : "",
       trend: "up",
       icon: Eye,
       color: "var(--color-accent-500)",
@@ -219,7 +226,7 @@ export default function OverviewPage() {
     {
       title: "Active Orders",
       value: dashboardData?.stats?.activeOrders || "0",
-      change: parseInt(dashboardData?.stats?.activeOrders || "0", 10) > 0 ? "+8" : "",
+      change: parseNumberString(dashboardData?.stats?.activeOrders) > 0 ? "+8" : "",
       trend: "up",
       icon: ShoppingCart,
       color: "var(--color-info)",

@@ -1,7 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, unstable_cache, revalidateTag } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { BusinessType } from "@prisma/client";
 import { cookies } from "next/headers";
@@ -130,6 +130,9 @@ export async function getUserBranch() {
 // ============================================================================
 
 export async function getOverviewData(branchId: string) {
+  if (!branchId) {
+    return { success: false as const, error: "Branch ID is required" };
+  }
   try {
     // 1. Fetch counts
     const totalScans = await prisma.analyticsEvent.count({
@@ -342,6 +345,9 @@ async function getRevenueTrends(branchId: string) {
 // ============================================================================
 
 export async function getMenuData(branchId: string) {
+  if (!branchId) {
+    return { success: true as const, data: [] };
+  }
   try {
     const menu = await prisma.menu.findFirst({
       where: { branchId, active: true },
@@ -419,6 +425,7 @@ export async function upsertMenuItem(data: {
     }
 
     revalidatePath("/dashboard/menu");
+    revalidateTag("public-menu", "max");
     return { success: true as const, data: item };
   } catch (error: unknown) {
     console.error("Error in upsertMenuItem Server Action:", error);
@@ -432,6 +439,7 @@ export async function deleteMenuItem(id: string) {
       where: { id },
     });
     revalidatePath("/dashboard/menu");
+    revalidateTag("public-menu", "max");
     return { success: true as const };
   } catch (error: unknown) {
     console.error("Error in deleteMenuItem Server Action:", error);
@@ -444,6 +452,9 @@ export async function deleteMenuItem(id: string) {
 // ============================================================================
 
 export async function getOrders(branchId: string) {
+  if (!branchId) {
+    return { success: true as const, data: [] };
+  }
   try {
     const dbOrders = await prisma.order.findMany({
       where: { branchId },
@@ -503,6 +514,9 @@ export async function updateOrderStatus(orderId: string, status: "PENDING" | "PR
 // ============================================================================
 
 export async function getReviews(branchId: string) {
+  if (!branchId) {
+    return { success: true as const, data: [] };
+  }
   try {
     const dbReviews = await prisma.review.findMany({
       where: { branchId },
@@ -545,6 +559,8 @@ export async function replyToReview(reviewId: string, reply: string) {
       },
     });
     revalidatePath("/dashboard/reviews");
+    revalidateTag("public-menu", "max");
+    revalidateTag("public-review", "max");
     return { success: true as const, data: updated };
   } catch (error: unknown) {
     console.error("Error in replyToReview Server Action:", error);
@@ -559,6 +575,8 @@ export async function flagReview(reviewId: string, status: "FLAGGED" | "VISIBLE"
       data: { status },
     });
     revalidatePath("/dashboard/reviews");
+    revalidateTag("public-menu", "max");
+    revalidateTag("public-review", "max");
     return { success: true as const, data: updated };
   } catch (error: unknown) {
     console.error("Error in flagReview Server Action:", error);
@@ -642,9 +660,9 @@ function formatRelativeTime(date: Date): string {
   return `${diffDays}d ago`;
 }
 
-export async function getPublicMenu(slug: string) {
-  try {
-    const business = await prisma.business.findUnique({
+const getCachedPublicMenuData = unstable_cache(
+  async (slug: string) => {
+    return prisma.business.findUnique({
       where: { slug },
       include: {
         branches: {
@@ -668,6 +686,17 @@ export async function getPublicMenu(slug: string) {
         },
       },
     });
+  },
+  ["public-menu-data"],
+  {
+    tags: ["public-menu"],
+    revalidate: 60,
+  }
+);
+
+export async function getPublicMenu(slug: string) {
+  try {
+    const business = await getCachedPublicMenuData(slug);
 
     if (!business) {
       return { success: false as const, error: "Restaurant not found" };
@@ -676,11 +705,27 @@ export async function getPublicMenu(slug: string) {
     const branch = business.branches[0];
     const menu = branch?.menus[0];
 
+    // Fetch average rating and count of reviews dynamically from visible reviews
+    let rating = 5.0;
+    let reviewsCount = 0;
+    if (branch) {
+      const avgRatingAggregate = await prisma.review.aggregate({
+        where: { branchId: branch.id, status: "VISIBLE" },
+        _avg: { rating: true },
+      });
+      rating = avgRatingAggregate._avg.rating 
+        ? Math.round(avgRatingAggregate._avg.rating * 10) / 10 
+        : 5.0;
+      reviewsCount = await prisma.review.count({
+        where: { branchId: branch.id, status: "VISIBLE" },
+      });
+    }
+
     const restaurant = {
       name: business.name,
       tagline: business.description || "Authentic Cuisine",
-      rating: 4.6,
-      reviews: 1234,
+      rating,
+      reviews: reviewsCount,
       address: branch?.address || "MG Road, Mumbai",
       phone: business.phone || "+91 98765 43210",
       hours: "11:00 AM - 11:00 PM",
@@ -773,6 +818,8 @@ export async function updateBusinessSettings(
     revalidatePath("/dashboard/settings");
     revalidatePath(`/menu/${updated.slug}`);
     revalidatePath(`/review/${updated.slug}`);
+    revalidateTag("public-menu", "max");
+    revalidateTag("public-review", "max");
     return { success: true as const, data: updated };
   } catch (error: unknown) {
     console.error("Error in updateBusinessSettings:", error);
@@ -801,9 +848,9 @@ export async function updateUserProfile(userId: string, data: { name: string; ph
 // DYNAMIC REVIEW PAGE ACTIONS
 // ============================================================================
 
-export async function getPublicReviewPage(slug: string) {
-  try {
-    const business = await prisma.business.findUnique({
+const getCachedPublicReviewPageData = unstable_cache(
+  async (slug: string) => {
+    return prisma.business.findUnique({
       where: { slug },
       include: {
         branches: {
@@ -811,6 +858,17 @@ export async function getPublicReviewPage(slug: string) {
         },
       },
     });
+  },
+  ["public-review-data"],
+  {
+    tags: ["public-review"],
+    revalidate: 60,
+  }
+);
+
+export async function getPublicReviewPage(slug: string) {
+  try {
+    const business = await getCachedPublicReviewPageData(slug);
 
     if (!business) {
       return { success: false as const, error: "Restaurant not found" };
@@ -882,6 +940,8 @@ export async function submitPublicReview(data: {
 
     revalidatePath("/dashboard/overview");
     revalidatePath("/dashboard/reviews");
+    revalidateTag("public-menu", "max");
+    revalidateTag("public-review", "max");
     return { success: true as const, data: review };
   } catch (error: unknown) {
     console.error("Error in submitPublicReview:", error);

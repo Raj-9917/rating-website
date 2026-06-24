@@ -218,6 +218,15 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
         }
         
         setError(null);
+
+        // Pre-fetch all other dashboard data in the background asynchronously to make tab switching instant!
+        const bId = branchRes.data.branchId;
+        if (bId) {
+          getOverviewData(bId).then(res => res.success && setOverviewData(res.data)).catch(err => console.error("Prefetch overview error:", err));
+          getReviews(bId).then(res => res.success && setReviews(res.data)).catch(err => console.error("Prefetch reviews error:", err));
+          getOrders(bId).then(res => res.success && setOrders(res.data)).catch(err => console.error("Prefetch orders error:", err));
+          getMenuData(bId).then(res => res.success && setMenuData(res.data)).catch(err => console.error("Prefetch menu error:", err));
+        }
       } else {
         setError(branchRes.error || "Failed to resolve user branch details.");
       }

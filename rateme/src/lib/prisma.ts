@@ -9,35 +9,25 @@ const globalForPrisma = global as unknown as {
 
 let prismaClient: PrismaClient;
 
-if (process.env.NODE_ENV === "production") {
-  const pool = new Pool({
+if (!globalForPrisma.pgPool) {
+  globalForPrisma.pgPool = new Pool({
     connectionString: process.env.DATABASE_URL,
     ssl: { rejectUnauthorized: false },
+    max: process.env.NODE_ENV === "production" ? 10 : 5, // Limit connections to prevent pool exhaustion in dev and prod
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 2000,
   });
-  const adapter = new PrismaPg(pool);
-  prismaClient = new PrismaClient({
-    adapter,
-    log: ["error"],
-  });
-} else {
-  if (!globalForPrisma.pgPool) {
-    globalForPrisma.pgPool = new Pool({
-      connectionString: process.env.DATABASE_URL,
-      ssl: { rejectUnauthorized: false },
-      max: 5, // Limit connections to prevent pool exhaustion in dev
-      idleTimeoutMillis: 30000,
-      connectionTimeoutMillis: 2000,
-    });
-  }
-  if (!globalForPrisma.prisma) {
-    const adapter = new PrismaPg(globalForPrisma.pgPool);
-    globalForPrisma.prisma = new PrismaClient({
-      adapter,
-      log: ["error", "warn"],
-    });
-  }
-  prismaClient = globalForPrisma.prisma;
 }
+
+if (!globalForPrisma.prisma) {
+  const adapter = new PrismaPg(globalForPrisma.pgPool);
+  globalForPrisma.prisma = new PrismaClient({
+    adapter,
+    log: process.env.NODE_ENV === "production" ? ["error"] : ["error", "warn"],
+  });
+}
+
+prismaClient = globalForPrisma.prisma;
 
 export const prisma = prismaClient;
 
