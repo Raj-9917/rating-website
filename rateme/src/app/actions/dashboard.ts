@@ -132,7 +132,7 @@ export async function getOverviewData(branchId: string) {
     });
     const avgRating = avgRatingAggregate._avg.rating 
       ? Math.round(avgRatingAggregate._avg.rating * 10) / 10 
-      : 4.5;
+      : 0.0;
 
     const menuViews = await prisma.analyticsEvent.count({
       where: { branchId, eventType: "MENU_VIEW" },

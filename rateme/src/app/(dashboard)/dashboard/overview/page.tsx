@@ -202,7 +202,7 @@ export default function OverviewPage() {
     {
       title: "Total QR Scans",
       value: dashboardData?.stats?.totalScans || "0",
-      change: "+18.2%",
+      change: parseInt(dashboardData?.stats?.totalScans || "0", 10) > 0 ? "+18.2%" : "",
       trend: "up",
       icon: ScanLine,
       color: "var(--color-primary-500)",
@@ -211,7 +211,7 @@ export default function OverviewPage() {
     {
       title: "Total Reviews",
       value: dashboardData?.stats?.totalReviews || "0",
-      change: "+12.5%",
+      change: parseInt(dashboardData?.stats?.totalReviews || "0", 10) > 0 ? "+12.5%" : "",
       trend: "up",
       icon: Star,
       color: "var(--color-star)",
@@ -220,7 +220,7 @@ export default function OverviewPage() {
     {
       title: "Avg. Rating",
       value: dashboardData?.stats?.avgRating || "0.0",
-      change: "+0.3",
+      change: parseFloat(dashboardData?.stats?.avgRating || "0.0") > 0 ? "+0.3" : "",
       trend: "up",
       icon: TrendingUp,
       color: "var(--color-success)",
@@ -229,7 +229,7 @@ export default function OverviewPage() {
     {
       title: "Menu Views",
       value: dashboardData?.stats?.menuViews || "0",
-      change: "+24.1%",
+      change: parseInt(dashboardData?.stats?.menuViews || "0", 10) > 0 ? "+24.1%" : "",
       trend: "up",
       icon: Eye,
       color: "var(--color-accent-500)",
@@ -238,7 +238,7 @@ export default function OverviewPage() {
     {
       title: "Active Orders",
       value: dashboardData?.stats?.activeOrders || "0",
-      change: "+8",
+      change: parseInt(dashboardData?.stats?.activeOrders || "0", 10) > 0 ? "+8" : "",
       trend: "up",
       icon: ShoppingCart,
       color: "var(--color-info)",
@@ -247,7 +247,7 @@ export default function OverviewPage() {
     {
       title: "This Month Revenue",
       value: formatCurrency(dashboardData?.stats?.thisMonthRevenue || 0),
-      change: "+31%",
+      change: (dashboardData?.stats?.thisMonthRevenue || 0) > 0 ? "+31%" : "",
       trend: "up",
       icon: TrendingUp,
       color: "var(--color-rose-500)",
@@ -311,15 +311,17 @@ export default function OverviewPage() {
               >
                 <stat.icon className="w-[18px] h-[18px]" style={{ color: stat.color }} />
               </div>
-              <span
-                className={cn(
-                  "text-xs font-semibold flex items-center gap-0.5",
-                  stat.trend === "up" ? "text-[var(--color-success)]" : "text-[var(--color-error)]"
-                )}
-              >
-                {stat.trend === "up" ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
-                {stat.change}
-              </span>
+              {stat.change && (
+                <span
+                  className={cn(
+                    "text-xs font-semibold flex items-center gap-0.5",
+                    stat.trend === "up" ? "text-[var(--color-success)]" : "text-[var(--color-error)]"
+                  )}
+                >
+                  {stat.trend === "up" ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
+                  {stat.change}
+                </span>
+              )}
             </div>
             <div className="text-xl font-bold" style={{ fontFamily: "var(--font-display)" }}>
               {stat.value}
@@ -392,7 +394,9 @@ export default function OverviewPage() {
               <div className="text-lg font-bold text-[var(--text-primary)]" style={{ fontFamily: "var(--font-display)" }}>
                 {formatCurrency(dashboardData?.stats?.thisMonthRevenue || 0)}
               </div>
-              <span className="text-[10px] text-[var(--color-success)] font-bold">+31% from last month</span>
+              {(dashboardData?.stats?.thisMonthRevenue || 0) > 0 && (
+                <span className="text-[10px] text-[var(--color-success)] font-bold">+31% from last month</span>
+              )}
             </div>
           </div>
           {mounted ? (
