@@ -1,0 +1,702 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum UserRole {
+  SUPER_ADMIN
+  BUSINESS_OWNER
+  STAFF
+  CUSTOMER
+}
+
+enum BusinessType {
+  RESTAURANT
+  CAFE
+  HOTEL
+  SALON
+  RETAIL
+  OTHER
+}
+
+enum MenuTheme {
+  LIGHT
+  DARK
+  AUTO
+}
+
+enum ItemAvailability {
+  AVAILABLE
+  OUT_OF_STOCK
+  COMING_SOON
+}
+
+enum QRType {
+  MENU
+  REVIEW
+  FEEDBACK
+  TABLE
+}
+
+enum ReviewStatus {
+  VISIBLE
+  HIDDEN_BY_ADMIN
+  FLAGGED
+}
+
+enum ReviewSource {
+  INTERNAL
+  GOOGLE
+}
+
+enum SubscriptionPlan {
+  STARTER
+  GROWTH
+  PRO
+  ENTERPRISE
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  TRIALING
+  EXPIRED
+}
+
+enum BillingCycle {
+  MONTHLY
+  ANNUAL
+}
+
+enum FeedbackType {
+  RATING
+  SUGGESTION
+  COMPLAINT
+  PRODUCT_FEEDBACK
+}
+
+enum FeedbackStatus {
+  NEW
+  REVIEWED
+  RESOLVED
+}
+
+enum NotificationType {
+  REVIEW
+  SUBSCRIPTION
+  MENU
+  FEEDBACK
+  ORDER
+  SYSTEM
+}
+
+enum NotificationChannel {
+  EMAIL
+  WHATSAPP
+  PUSH
+  SMS
+  IN_APP
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PREPARING
+  READY
+  DELIVERED
+  CANCELLED
+}
+
+enum OrderMode {
+  WHATSAPP
+  ONLINE_PAYMENT
+  PICKUP
+  DINE_IN
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum CouponType {
+  PERCENTAGE
+  FIXED
+}
+
+enum LoyaltyTier {
+  BRONZE
+  SILVER
+  GOLD
+  PLATINUM
+}
+
+// ============================================================================
+// USER & AUTH
+// ============================================================================
+
+model User {
+  id             String    @id @default(uuid()) @db.Uuid
+  email          String    @unique
+  name           String
+  passwordHash   String?   @map("password_hash")
+  role           UserRole  @default(CUSTOMER)
+  emailVerified  Boolean   @default(false) @map("email_verified")
+  phone          String?
+  avatarUrl      String?   @map("avatar_url")
+  supabaseAuthId String?   @unique @map("supabase_auth_id")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  businesses       Business[]
+  staffAssignments StaffAssignment[]
+  reviews          Review[]
+  feedbacks        Feedback[]
+  notifications    Notification[]
+  auditLogs        AuditLog[]
+  supportTickets   SupportTicket[]
+  customerVisits   CustomerVisit[]
+  loyaltyPoints    LoyaltyPoints[]
+  orders           Order[]
+
+  @@map("users")
+}
+
+// ============================================================================
+// BUSINESS & BRANCHES
+// ============================================================================
+
+model Business {
+  id               String       @id @default(uuid()) @db.Uuid
+  ownerId          String       @map("owner_id") @db.Uuid
+  name             String
+  slug             String       @unique
+  description      String?
+  type             BusinessType @default(RESTAURANT)
+  logoUrl          String?      @map("logo_url")
+  coverUrl         String?      @map("cover_url")
+  googleReviewLink String?      @map("google_review_link")
+  website          String?
+  phone            String?
+  email            String?
+  settings         Json?        @default("{}")
+  active           Boolean      @default(true)
+  createdAt        DateTime     @default(now()) @map("created_at")
+  updatedAt        DateTime     @updatedAt @map("updated_at")
+
+  owner         User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  branches      Branch[]
+  subscriptions Subscription[]
+  qrCodes       QRCode[]
+  invoices      Invoice[]
+  supportTickets SupportTicket[]
+
+  @@index([ownerId])
+  @@index([slug])
+  @@map("businesses")
+}
+
+model Branch {
+  id         String  @id @default(uuid()) @db.Uuid
+  businessId String  @map("business_id") @db.Uuid
+  name       String
+  address    String?
+  city       String?
+  state      String?
+  country    String?
+  zip        String?
+  phone      String?
+  active     Boolean @default(true)
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  business         Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  menus            Menu[]
+  reviews          Review[]
+  feedbacks        Feedback[]
+  staffAssignments StaffAssignment[]
+  analyticsEvents  AnalyticsEvent[]
+  tables           Table[]
+  orders           Order[]
+  customerVisits   CustomerVisit[]
+  qrCodes          QRCode[]
+
+  @@index([businessId])
+  @@map("branches")
+}
+
+// ============================================================================
+// MENU SYSTEM
+// ============================================================================
+
+model Menu {
+  id          String    @id @default(uuid()) @db.Uuid
+  branchId    String    @map("branch_id") @db.Uuid
+  name        String
+  description String?
+  active      Boolean   @default(true)
+  language    String    @default("en")
+  theme       MenuTheme @default(AUTO)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  branch     Branch     @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  categories Category[]
+
+  @@index([branchId])
+  @@map("menus")
+}
+
+model Category {
+  id          String  @id @default(uuid()) @db.Uuid
+  menuId      String  @map("menu_id") @db.Uuid
+  name        String
+  description String?
+  imageUrl    String? @map("image_url")
+  sortOrder   Int     @default(0) @map("sort_order")
+  active      Boolean @default(true)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  menu  Menu       @relation(fields: [menuId], references: [id], onDelete: Cascade)
+  items MenuItem[]
+
+  @@index([menuId])
+  @@map("categories")
+}
+
+model MenuItem {
+  id               String           @id @default(uuid()) @db.Uuid
+  categoryId       String           @map("category_id") @db.Uuid
+  name             String
+  description      String?
+  price            Decimal          @db.Decimal(10, 2)
+  discountPrice    Decimal?         @map("discount_price") @db.Decimal(10, 2)
+  imageUrl         String?          @map("image_url")
+  dietaryTags      Json?            @default("[]") @map("dietary_tags")
+  availability     ItemAvailability @default(AVAILABLE)
+  featured         Boolean          @default(false)
+  sortOrder        Int              @default(0) @map("sort_order")
+  active           Boolean          @default(true)
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+
+  category   Category    @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  orderItems OrderItem[]
+
+  @@index([categoryId])
+  @@map("menu_items")
+}
+
+// ============================================================================
+// QR CODE SYSTEM
+// ============================================================================
+
+model QRCode {
+  id         String    @id @default(uuid()) @db.Uuid
+  businessId String    @map("business_id") @db.Uuid
+  branchId   String?   @map("branch_id") @db.Uuid
+  tableId    String?   @map("table_id") @db.Uuid
+  type       QRType
+  targetUrl  String    @map("target_url")
+  shortCode  String    @unique @map("short_code")
+  branding   Json?     @default("{}")
+  active     Boolean   @default(true)
+  expiresAt  DateTime? @map("expires_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  business        Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  branch          Branch?          @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  table           Table?           @relation(fields: [tableId], references: [id], onDelete: SetNull)
+  analyticsEvents AnalyticsEvent[]
+
+  @@index([businessId])
+  @@index([shortCode])
+  @@map("qr_codes")
+}
+
+// ============================================================================
+// TABLE SYSTEM
+// ============================================================================
+
+model Table {
+  id        String   @id @default(uuid()) @db.Uuid
+  branchId  String   @map("branch_id") @db.Uuid
+  name      String
+  number    Int
+  capacity  Int      @default(4)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  branch  Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  qrCodes QRCode[]
+  orders  Order[]
+
+  @@unique([branchId, number])
+  @@index([branchId])
+  @@map("tables")
+}
+
+// ============================================================================
+// REVIEW SYSTEM
+// ============================================================================
+
+model Review {
+  id               String       @id @default(uuid()) @db.Uuid
+  branchId         String       @map("branch_id") @db.Uuid
+  customerId       String?      @map("customer_id") @db.Uuid
+  customerName     String?      @map("customer_name")
+  rating           Int
+  content          String?
+  aiSuggestionUsed String?      @map("ai_suggestion_used")
+  postedToGoogle   Boolean      @default(false) @map("posted_to_google")
+  source           ReviewSource @default(INTERNAL)
+  status           ReviewStatus @default(VISIBLE)
+  foodRating       Int?         @map("food_rating")
+  serviceRating    Int?         @map("service_rating")
+  ambienceRating   Int?         @map("ambience_rating")
+  cleanlinessRating Int?        @map("cleanliness_rating")
+  valueRating      Int?         @map("value_rating")
+  businessReply    String?      @map("business_reply")
+  repliedAt        DateTime?    @map("replied_at")
+  createdAt        DateTime     @default(now()) @map("created_at")
+  updatedAt        DateTime     @updatedAt @map("updated_at")
+
+  branch   Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  customer User?  @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  @@index([branchId])
+  @@index([customerId])
+  @@map("reviews")
+}
+
+model ReviewTemplate {
+  id        String       @id @default(uuid()) @db.Uuid
+  industry  BusinessType
+  rating    Int
+  category  String       // food, service, ambience, cleanliness, value, general
+  template  String
+  language  String       @default("en")
+  active    Boolean      @default(true)
+  createdAt DateTime     @default(now()) @map("created_at")
+
+  @@index([industry, rating, category])
+  @@map("review_templates")
+}
+
+// ============================================================================
+// FEEDBACK SYSTEM
+// ============================================================================
+
+model Feedback {
+  id         String         @id @default(uuid()) @db.Uuid
+  branchId   String         @map("branch_id") @db.Uuid
+  customerId String?        @map("customer_id") @db.Uuid
+  type       FeedbackType
+  content    String
+  rating     Int?
+  anonymous  Boolean        @default(false)
+  status     FeedbackStatus @default(NEW)
+  createdAt  DateTime       @default(now()) @map("created_at")
+  updatedAt  DateTime       @updatedAt @map("updated_at")
+
+  branch   Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  customer User?  @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  @@index([branchId])
+  @@map("feedbacks")
+}
+
+// ============================================================================
+// SUBSCRIPTION & BILLING
+// ============================================================================
+
+model Subscription {
+  id                   String             @id @default(uuid()) @db.Uuid
+  businessId           String             @map("business_id") @db.Uuid
+  plan                 SubscriptionPlan   @default(STARTER)
+  status               SubscriptionStatus @default(TRIALING)
+  stripeSubscriptionId String?            @unique @map("stripe_subscription_id")
+  stripeCustomerId     String?            @map("stripe_customer_id")
+  razorpaySubscriptionId String?          @unique @map("razorpay_subscription_id")
+  amount               Decimal            @db.Decimal(10, 2)
+  currency             String             @default("INR")
+  billingCycle         BillingCycle       @default(MONTHLY) @map("billing_cycle")
+  currentPeriodStart   DateTime           @map("current_period_start")
+  currentPeriodEnd     DateTime           @map("current_period_end")
+  trialEnd             DateTime?          @map("trial_end")
+  canceledAt           DateTime?          @map("canceled_at")
+  createdAt            DateTime           @default(now()) @map("created_at")
+  updatedAt            DateTime           @updatedAt @map("updated_at")
+
+  business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  invoices Invoice[]
+
+  @@index([businessId])
+  @@map("subscriptions")
+}
+
+model Invoice {
+  id              String  @id @default(uuid()) @db.Uuid
+  subscriptionId  String  @map("subscription_id") @db.Uuid
+  businessId      String  @map("business_id") @db.Uuid
+  invoiceNumber   String  @unique @map("invoice_number")
+  amount          Decimal @db.Decimal(10, 2)
+  taxAmount       Decimal @default(0) @map("tax_amount") @db.Decimal(10, 2)
+  currency        String  @default("INR")
+  gstin           String?
+  status          String  @default("DRAFT")
+  stripeInvoiceId String? @map("stripe_invoice_id")
+  pdfUrl          String? @map("pdf_url")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  business     Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId])
+  @@map("invoices")
+}
+
+model Coupon {
+  id         String     @id @default(uuid()) @db.Uuid
+  code       String     @unique
+  type       CouponType
+  value      Decimal    @db.Decimal(10, 2)
+  maxUses    Int?       @map("max_uses")
+  usedCount  Int        @default(0) @map("used_count")
+  validFrom  DateTime   @map("valid_from")
+  validUntil DateTime?  @map("valid_until")
+  active     Boolean    @default(true)
+  createdAt  DateTime   @default(now()) @map("created_at")
+
+  @@map("coupons")
+}
+
+// ============================================================================
+// ORDERS
+// ============================================================================
+
+model Order {
+  id            String        @id @default(uuid()) @db.Uuid
+  branchId      String        @map("branch_id") @db.Uuid
+  customerId    String?       @map("customer_id") @db.Uuid
+  tableId       String?       @map("table_id") @db.Uuid
+  orderNumber   String        @unique @map("order_number")
+  mode          OrderMode
+  status        OrderStatus   @default(PENDING)
+  paymentStatus PaymentStatus @default(PENDING) @map("payment_status")
+  subtotal      Decimal       @db.Decimal(10, 2)
+  tax           Decimal       @default(0) @db.Decimal(10, 2)
+  total         Decimal       @db.Decimal(10, 2)
+  currency      String        @default("INR")
+  customerName  String?       @map("customer_name")
+  customerPhone String?       @map("customer_phone")
+  customerEmail String?       @map("customer_email")
+  notes         String?
+  razorpayOrderId   String?   @map("razorpay_order_id")
+  razorpayPaymentId String?   @map("razorpay_payment_id")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  branch   Branch     @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  customer User?      @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  table    Table?     @relation(fields: [tableId], references: [id], onDelete: SetNull)
+  items    OrderItem[]
+
+  @@index([branchId])
+  @@index([customerId])
+  @@map("orders")
+}
+
+model OrderItem {
+  id         String  @id @default(uuid()) @db.Uuid
+  orderId    String  @map("order_id") @db.Uuid
+  menuItemId String  @map("menu_item_id") @db.Uuid
+  quantity   Int
+  price      Decimal @db.Decimal(10, 2)
+  notes      String?
+
+  order    Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItem MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+
+  @@map("order_items")
+}
+
+// ============================================================================
+// ANALYTICS & TRACKING
+// ============================================================================
+
+model AnalyticsEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  branchId  String?  @map("branch_id") @db.Uuid
+  qrCodeId  String?  @map("qr_code_id") @db.Uuid
+  eventType String   @map("event_type") // QR_SCAN, MENU_VIEW, REVIEW_SUBMIT, REVIEW_REDIRECT, ORDER_PLACED
+  metadata  Json?    @default("{}")
+  ipHash    String?  @map("ip_hash") // SHA-256 hashed IP for DPDP compliance
+  userAgent String?  @map("user_agent")
+  city      String?  // City-level only, no GPS
+  country   String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  branch Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  qrCode QRCode? @relation(fields: [qrCodeId], references: [id], onDelete: SetNull)
+
+  @@index([branchId, eventType, createdAt])
+  @@index([qrCodeId])
+  @@map("analytics_events")
+}
+
+// ============================================================================
+// CRM & LOYALTY
+// ============================================================================
+
+model CustomerVisit {
+  id         String   @id @default(uuid()) @db.Uuid
+  customerId String   @map("customer_id") @db.Uuid
+  branchId   String   @map("branch_id") @db.Uuid
+  visitDate  DateTime @default(now()) @map("visit_date")
+  source     String?  // QR_SCAN, DIRECT, ORDER
+
+  customer User   @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  branch   Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, branchId])
+  @@map("customer_visits")
+}
+
+model LoyaltyPoints {
+  id         String      @id @default(uuid()) @db.Uuid
+  customerId String      @map("customer_id") @db.Uuid
+  points     Int         @default(0)
+  tier       LoyaltyTier @default(BRONZE)
+  totalEarned Int        @default(0) @map("total_earned")
+  totalSpent  Int        @default(0) @map("total_spent")
+  createdAt  DateTime    @default(now()) @map("created_at")
+  updatedAt  DateTime    @updatedAt @map("updated_at")
+
+  customer User @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId])
+  @@map("loyalty_points")
+}
+
+model LoyaltyReward {
+  id          String  @id @default(uuid()) @db.Uuid
+  name        String
+  description String?
+  pointsCost  Int     @map("points_cost")
+  active      Boolean @default(true)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("loyalty_rewards")
+}
+
+// ============================================================================
+// STAFF MANAGEMENT
+// ============================================================================
+
+model StaffAssignment {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  branchId    String   @map("branch_id") @db.Uuid
+  permissions Json?    @default("{}") // { menuEdit: true, reviewView: true, ... }
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, branchId])
+  @@map("staff_assignments")
+}
+
+// ============================================================================
+// NOTIFICATIONS
+// ============================================================================
+
+model Notification {
+  id        String              @id @default(uuid()) @db.Uuid
+  userId    String              @map("user_id") @db.Uuid
+  type      NotificationType
+  title     String
+  message   String
+  data      Json?               @default("{}")
+  read      Boolean             @default(false)
+  channel   NotificationChannel @default(IN_APP)
+  createdAt DateTime            @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, read])
+  @@map("notifications")
+}
+
+// ============================================================================
+// AUDIT & SUPPORT
+// ============================================================================
+
+model AuditLog {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String?  @map("user_id") @db.Uuid
+  action       String
+  resourceType String   @map("resource_type")
+  resourceId   String?  @map("resource_id") @db.Uuid
+  oldData      Json?    @map("old_data")
+  newData      Json?    @map("new_data")
+  ipHash       String?  @map("ip_hash")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([resourceType, resourceId])
+  @@map("audit_logs")
+}
+
+model SupportTicket {
+  id          String         @id @default(uuid()) @db.Uuid
+  userId      String         @map("user_id") @db.Uuid
+  businessId  String?        @map("business_id") @db.Uuid
+  subject     String
+  description String
+  priority    TicketPriority @default(MEDIUM)
+  status      TicketStatus   @default(OPEN)
+  createdAt   DateTime       @default(now()) @map("created_at")
+  resolvedAt  DateTime?      @map("resolved_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  business Business? @relation(fields: [businessId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([status])
+  @@map("support_tickets")
+}

@@ -1,0 +1,11 @@
+node_modules/
+.next/
+.firebase/
+.vercel/
+.env*
+*.tsbuildinfo
+.pnp
+.pnp.*
+tsconfig.tsbuildinfo
+next-env.d.ts
+

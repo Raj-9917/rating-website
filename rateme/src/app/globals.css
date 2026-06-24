@@ -1,0 +1,299 @@
+@import "tailwindcss";
+
+/* ============================================================================
+   RATEME — DESIGN SYSTEM
+   Premium SaaS design tokens with glassmorphism, gradients, and animations
+   ============================================================================ */
+
+/* ---- Custom Theme Tokens ---- */
+@theme {
+  /* Primary Palette — Vivid Indigo */
+  --color-primary-50: #EEF2F6;
+  --color-primary-100: #E0E7FF;
+  --color-primary-200: #C7D2FE;
+  --color-primary-300: #A5B4FC;
+  --color-primary-400: #818CF8;
+  --color-primary-500: #6366F1;
+  --color-primary-600: #4F46E5;
+  --color-primary-700: #4338CA;
+  --color-primary-800: #3730A3;
+  --color-primary-900: #312E81;
+  --color-primary-950: #1E1B4B;
+
+  /* Accent — Electric Teal */
+  --color-accent-50: #F0FDF4;
+  --color-accent-100: #DCFCE7;
+  --color-accent-200: #BBF7D0;
+  --color-accent-300: #86EFAC;
+  --color-accent-400: #4ADE80;
+  --color-accent-500: #22C55E;
+  --color-accent-600: #16A34A;
+  --color-accent-700: #15803D;
+  --color-accent-800: #166534;
+  --color-accent-900: #14532D;
+
+  /* Rose — Vibrant Pink */
+  --color-rose-50: #FFF1F2;
+  --color-rose-100: #FFE4E6;
+  --color-rose-200: #FECDD3;
+  --color-rose-300: #FDA4AF;
+  --color-rose-400: #FB7185;
+  --color-rose-500: #F43F5E;
+  --color-rose-600: #E11D48;
+
+  /* Status Colors */
+  --color-success: #10B981;
+  --color-warning: #F59E0B;
+  --color-error: #EF4444;
+  --color-info: #3B82F6;
+
+  /* Star Rating Gold */
+  --color-star: #F59E0B;
+
+  /* Surface Colors — Dark Mode */
+  --color-surface-dark: #090A0F;
+  --color-surface-dark-raised: #0F111A;
+  --color-surface-dark-overlay: #181B2B;
+  --color-surface-dark-border: #1F2438;
+
+  /* Surface Colors — Light Mode */
+  --color-surface-light: #FFFFFF;
+  --color-surface-light-raised: #F8FAFC;
+  --color-surface-light-overlay: #F1F5F9;
+  --color-surface-light-border: #E5E7EB;
+
+  /* Typography */
+  --font-display: 'Inter', system-ui, sans-serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  /* Shadows */
+  --shadow-glow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  --shadow-glow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+  --shadow-glow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.05);
+  --shadow-card: 0 1px 3px 0 rgba(0, 0, 0, 0.05), 0 1px 2px -1px rgba(0, 0, 0, 0.03);
+  --shadow-card-hover: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -2px rgba(0, 0, 0, 0.03);
+  --shadow-modal: 0 10px 15px -3px rgba(0, 0, 0, 0.05), 0 4px 6px -2px rgba(0, 0, 0, 0.02);
+
+  /* Animation Durations */
+  --duration-fast: 100ms;
+  --duration-normal: 180ms;
+  --duration-slow: 300ms;
+  --duration-glacial: 600ms;
+
+  /* Border Radius */
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1rem;
+  --radius-full: 9999px;
+
+  /* Animations */
+  --animate-float: float 6s ease-in-out infinite;
+  --animate-glow: glow-pulse 3s ease-in-out infinite;
+  --animate-shimmer: shimmer 2.5s ease-in-out infinite;
+  --animate-gradient: gradient-shift 8s ease infinite;
+  --animate-slide-up: slide-up 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-slide-down: slide-down 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-fade-in: fade-in 0.3s ease-out;
+  --animate-scale-in: scale-in 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-spin-slow: spin 3s linear infinite;
+}
+
+/* ---- Keyframes ---- */
+@keyframes float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-15px); }
+}
+
+@keyframes glow-pulse {
+  0%, 100% { opacity: 0.4; transform: scale(1); }
+  50% { opacity: 0.7; transform: scale(1.03); }
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+@keyframes gradient-shift {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+
+@keyframes slide-up {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes slide-down {
+  from { opacity: 0; transform: translateY(-15px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes scale-in {
+  from { opacity: 0; transform: scale(0.97); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes pulse-ring {
+  0% { transform: scale(0.8); opacity: 1; }
+  100% { transform: scale(1.8); opacity: 0; }
+}
+
+@keyframes marquee {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+
+/* ---- Base ---- */
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background: rgba(99, 102, 241, 0.2);
+  color: inherit;
+}
+
+/* ---- Stripe/Apple Default Light Mode (light-first) ---- */
+:root {
+  color-scheme: light;
+  --bg: var(--color-surface-light);
+  --bg-raised: var(--color-surface-light-raised);
+  --bg-overlay: var(--color-surface-light-overlay);
+  --border: var(--color-surface-light-border);
+  --text-primary: #111827;
+  --text-secondary: #4B5563;
+  --text-muted: #9CA3AF;
+  --glass-bg: rgba(255, 255, 255, 0.9);
+  --glass-border: rgba(229, 231, 235, 0.8);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: var(--color-surface-dark);
+  --bg-raised: var(--color-surface-dark-raised);
+  --bg-overlay: var(--color-surface-dark-overlay);
+  --border: var(--color-surface-dark-border);
+  --text-primary: #F9FAFB;
+  --text-secondary: #9CA3AF;
+  --text-muted: #6B7280;
+  --glass-bg: rgba(15, 17, 26, 0.9);
+  --glass-border: rgba(31, 36, 56, 0.8);
+}
+
+/* ---- Clean Card / Box UI (Apple + Linear + Notion) ---- */
+.glass {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+}
+
+.glass-strong {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card-hover);
+}
+
+/* ---- Gradient Utilities ---- */
+.gradient-text {
+  background: linear-gradient(135deg, var(--color-primary-400), var(--color-accent-400), var(--color-rose-400));
+  background-size: 200% 200%;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.gradient-primary {
+  background: linear-gradient(135deg, var(--color-primary-600), var(--color-primary-500), var(--color-accent-500));
+  background-size: 200% 200%;
+}
+
+.gradient-mesh {
+  background:
+    radial-gradient(at 20% 20%, oklch(0.55 0.25 270 / 0.15) 0px, transparent 60%),
+    radial-gradient(at 80% 30%, oklch(0.6 0.16 175 / 0.12) 0px, transparent 60%),
+    radial-gradient(at 40% 80%, oklch(0.55 0.22 350 / 0.1) 0px, transparent 60%),
+    radial-gradient(at 90% 90%, oklch(0.7 0.16 75 / 0.08) 0px, transparent 60%);
+}
+
+.gradient-hero {
+  background:
+    radial-gradient(ellipse 80% 50% at 50% -20%, oklch(0.55 0.25 270 / 0.2) 0%, transparent 60%),
+    radial-gradient(ellipse 60% 40% at 80% 50%, oklch(0.6 0.16 175 / 0.1) 0%, transparent 50%),
+    radial-gradient(ellipse 50% 30% at 20% 80%, oklch(0.55 0.22 350 / 0.08) 0%, transparent 50%);
+}
+
+/* ---- Grid Pattern ---- */
+.grid-pattern {
+  background-image:
+    linear-gradient(oklch(0.3 0.02 270 / 0.15) 1px, transparent 1px),
+    linear-gradient(90deg, oklch(0.3 0.02 270 / 0.15) 1px, transparent 1px);
+  background-size: 60px 60px;
+}
+
+[data-theme="light"] .grid-pattern {
+  background-image:
+    linear-gradient(oklch(0.7 0.01 270 / 0.15) 1px, transparent 1px),
+    linear-gradient(90deg, oklch(0.7 0.01 270 / 0.15) 1px, transparent 1px);
+}
+
+/* ---- Dot Pattern ---- */
+.dot-pattern {
+  background-image: radial-gradient(oklch(0.35 0.02 270 / 0.3) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* ---- Scrollbar ---- */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: oklch(0.35 0.02 270 / 0.5);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: oklch(0.45 0.02 270 / 0.7);
+}
+
+/* ---- Focus Ring ---- */
+.focus-ring {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  transition: outline-color var(--duration-fast) ease;
+}
+.focus-ring:focus-visible {
+  outline-color: var(--color-primary-500);
+}
+
+/* ---- Zero Touch Latency (Removes 300ms click/tap delay on mobile/touch screens) ---- */
+a, button, [role="button"], input, select, textarea {
+  touch-action: manipulation;
+}
+
+/* ---- Reduced Motion ---- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
