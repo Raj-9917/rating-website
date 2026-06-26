@@ -1,6 +1,7 @@
 {
   "files": {
     "code": [
+      ".graphify/studio/assets/index-CU5cXRnL.js",
       "rateme/eslint.config.mjs",
       "rateme/next.config.ts",
       "rateme/postcss.config.mjs",
@@ -14,6 +15,7 @@
       "rateme/src/app/(customer)/feedback/[slug]/page.tsx",
       "rateme/src/app/(customer)/layout.tsx",
       "rateme/src/app/(customer)/menu/[slug]/page.tsx",
+      "rateme/src/app/(customer)/order/[orderNumber]/page.tsx",
       "rateme/src/app/(customer)/review/[slug]/page.tsx",
       "rateme/src/app/(dashboard)/dashboard-client-layout.tsx",
       "rateme/src/app/(dashboard)/dashboard-context.tsx",
@@ -47,6 +49,22 @@
       "update-git.ps1"
     ],
     "document": [
+      ".agents/rules/graphify.md",
+      ".agents/skills/graphify/SKILL.md",
+      ".agents/workflows/graphify.md",
+      ".claude/CLAUDE.md",
+      ".claude/skills/graphify/SKILL.md",
+      ".graphify/2026-06-25/GRAPH_REPORT.md",
+      ".graphify/GRAPH_REPORT.md",
+      ".graphify/description-instructions/batch-000.md",
+      ".graphify/description-instructions/batch-001.md",
+      ".graphify/description-instructions/batch-002.md",
+      ".graphify/description-instructions/batch-003.md",
+      ".graphify/description-instructions/batch-004.md",
+      ".graphify/description-instructions/batch-005.md",
+      ".graphify/studio/index.html",
+      ".graphify/studio/studio-template.html",
+      ".graphify/studio/studio.html",
       "CLAUDE.md",
       "rateme/AGENTS.md",
       "rateme/CLAUDE.md",
@@ -63,24 +81,35 @@
     ],
     "video": []
   },
-  "total_files": 54,
-  "total_words": 45199,
-  "needs_graph": false,
-  "warning": "Corpus is ~45,199 words - fits in a single context window. You may not need a graph.",
+  "total_files": 72,
+  "total_words": 93216,
+  "needs_graph": true,
+  "warning": null,
   "skipped_sensitive": [],
   "graphifyignore_patterns": 11,
+  "git": {
+    "source_owner": "git",
+    "source_hash": "271e20a217b181ae8b47838a5770ce6b975eff3b",
+    "branches": [
+      "main"
+    ],
+    "max_commits": 200,
+    "active_within_days": 30
+  },
   "scope": {
     "requested_mode": "auto",
-    "resolved_mode": "all",
+    "resolved_mode": "committed",
     "source": "default-auto",
     "root": ".",
-    "candidate_count": null,
-    "included_count": 54,
-    "excluded_untracked_count": 0,
-    "excluded_ignored_count": 0,
+    "git_root": ".",
+    "head": "271e20a217b181ae8b47838a5770ce6b975eff3b",
+    "candidate_count": 156,
+    "included_count": 72,
+    "excluded_untracked_count": 18,
+    "excluded_ignored_count": 135568,
     "excluded_sensitive_count": 0,
     "missing_committed_count": 0,
     "warnings": [],
-    "recommendation": null
+    "recommendation": "Use --scope all or graphify.yaml inputs.corpus for a knowledge-base folder."
   }
 }

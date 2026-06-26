@@ -3,8 +3,9 @@
 import { prisma } from "@/lib/prisma";
 import { revalidatePath, unstable_cache, revalidateTag } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { BusinessType, OrderMode, FeedbackType } from "@prisma/client";
+import { BusinessType, OrderMode, FeedbackType, QRType, Prisma } from "@prisma/client";
 import { cookies } from "next/headers";
+import { generateShortCode } from "@/lib/utils";
 
 // ============================================================================
 // AUTH HELPER — resolve the logged-in user's default branch
@@ -647,29 +648,77 @@ export async function flagReview(reviewId: string, status: "FLAGGED" | "VISIBLE"
 // QR CODES ACTIONS
 // ============================================================================
 
+type QRBranding = {
+  label?: string;
+  tableName?: string | null;
+};
+
+function defaultQRLabel(type: QRType, tableName?: string | null) {
+  switch (type) {
+    case "MENU":
+      return "Digital Dining Menu";
+    case "REVIEW":
+      return "Customer Reviews";
+    case "FEEDBACK":
+      return "Customer Feedback";
+    case "TABLE":
+      return tableName ? `Table — ${tableName}` : "Table QR";
+    default:
+      return "QR Code";
+  }
+}
+
+function resolveQRLabel(type: QRType, branding: Prisma.JsonValue | null, tableName?: string | null) {
+  const meta = (branding ?? {}) as QRBranding;
+  if (meta.label?.trim()) return meta.label.trim();
+  return defaultQRLabel(type, tableName ?? meta.tableName ?? null);
+}
+
+async function createUniqueShortCode(prefix: string) {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const shortCode = `${prefix}-${generateShortCode(6)}`.toLowerCase();
+    const existing = await prisma.qRCode.findUnique({ where: { shortCode } });
+    if (!existing) return shortCode;
+  }
+  throw new Error("Could not generate a unique QR short code. Please try again.");
+}
+
 export async function getQRCodes(branchId: string) {
+  if (!branchId) {
+    return { success: true as const, data: [] };
+  }
+
   try {
     const dbQrs = await prisma.qRCode.findMany({
       where: { branchId },
+      include: {
+        branch: { select: { name: true } },
+        table: { select: { name: true } },
+      },
       orderBy: { createdAt: "desc" },
     });
 
-    // Get scan counts for each QR code from analytics
-    const formattedQrs = await Promise.all(dbQrs.map(async (qr) => {
-      const scanCount = await prisma.analyticsEvent.count({
-        where: { qrCodeId: qr.id, eventType: "QR_SCAN" },
-      });
-      return {
-        id: qr.id,
-        name: qr.type === "MENU" ? "Digital Dining Menu" : "Customer Reviews Feed",
-        type: qr.type,
-        shortCode: qr.shortCode,
-        targetUrl: qr.targetUrl,
-        scans: scanCount,
-        active: qr.active,
-        createdAt: qr.createdAt.toISOString(),
-      };
-    }));
+    const formattedQrs = await Promise.all(
+      dbQrs.map(async (qr) => {
+        const scanCount = await prisma.analyticsEvent.count({
+          where: { qrCodeId: qr.id, eventType: "QR_SCAN" },
+        });
+        const tableName = qr.table?.name ?? ((qr.branding as QRBranding | null)?.tableName ?? undefined);
+
+        return {
+          id: qr.id,
+          name: resolveQRLabel(qr.type, qr.branding, tableName),
+          type: qr.type,
+          shortCode: qr.shortCode,
+          targetUrl: qr.targetUrl,
+          scans: scanCount,
+          active: qr.active,
+          createdAt: qr.createdAt.toISOString(),
+          branchName: qr.branch?.name ?? "",
+          tableName,
+        };
+      })
+    );
 
     return { success: true as const, data: formattedQrs };
   } catch (error: unknown) {
@@ -683,22 +732,147 @@ export async function createQRCode(data: {
   branchId: string;
   type: "MENU" | "REVIEW" | "FEEDBACK" | "TABLE";
   targetUrl: string;
-  shortCode: string;
+  shortCode?: string;
+  label?: string;
+  tableName?: string;
 }) {
   try {
+    if (!data.businessId || !data.branchId) {
+      return { success: false as const, error: "Business and branch are required." };
+    }
+    if (!data.targetUrl?.trim()) {
+      return { success: false as const, error: "Target URL is required." };
+    }
+    if (data.type === "TABLE" && !data.tableName?.trim()) {
+      return { success: false as const, error: "Table name is required for table QR codes." };
+    }
+
+    let tableId: string | undefined;
+    const trimmedTableName = data.tableName?.trim();
+
+    if (data.type === "TABLE" && trimmedTableName) {
+      const existingTable = await prisma.table.findFirst({
+        where: { branchId: data.branchId, name: trimmedTableName },
+      });
+
+      if (existingTable) {
+        tableId = existingTable.id;
+      } else {
+        const maxTable = await prisma.table.aggregate({
+          where: { branchId: data.branchId },
+          _max: { number: true },
+        });
+        const createdTable = await prisma.table.create({
+          data: {
+            branchId: data.branchId,
+            name: trimmedTableName,
+            number: (maxTable._max.number ?? 0) + 1,
+          },
+        });
+        tableId = createdTable.id;
+      }
+    }
+
+    const shortCode =
+      data.shortCode?.trim() ||
+      (await createUniqueShortCode(data.type.toLowerCase()));
+
+    const label = data.label?.trim() || defaultQRLabel(data.type, trimmedTableName);
+
     const qr = await prisma.qRCode.create({
       data: {
         businessId: data.businessId,
         branchId: data.branchId,
+        tableId,
         type: data.type,
-        targetUrl: data.targetUrl,
-        shortCode: data.shortCode,
+        targetUrl: data.targetUrl.trim(),
+        shortCode,
+        branding: {
+          label,
+          tableName: trimmedTableName ?? null,
+        },
       },
     });
+
     revalidatePath("/dashboard/qr-codes");
     return { success: true as const, data: qr };
   } catch (error: unknown) {
     console.error("Error in createQRCode Server Action:", error);
+    return { success: false as const, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+export async function deleteQRCode(id: string, branchId: string) {
+  try {
+    if (!id || !branchId) {
+      return { success: false as const, error: "QR code and branch are required." };
+    }
+
+    const existing = await prisma.qRCode.findFirst({
+      where: { id, branchId },
+    });
+    if (!existing) {
+      return { success: false as const, error: "QR code not found." };
+    }
+
+    await prisma.qRCode.delete({ where: { id } });
+    revalidatePath("/dashboard/qr-codes");
+    return { success: true as const };
+  } catch (error: unknown) {
+    console.error("Error in deleteQRCode Server Action:", error);
+    return { success: false as const, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+export async function deleteQRCodes(ids: string[], branchId: string) {
+  try {
+    if (!branchId) {
+      return { success: false as const, error: "Branch is required." };
+    }
+    if (!ids.length) {
+      return { success: false as const, error: "Select at least one QR code to delete." };
+    }
+
+    const result = await prisma.qRCode.deleteMany({
+      where: { id: { in: ids }, branchId },
+    });
+
+    revalidatePath("/dashboard/qr-codes");
+    return { success: true as const, deleted: result.count };
+  } catch (error: unknown) {
+    console.error("Error in deleteQRCodes Server Action:", error);
+    return { success: false as const, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+export async function updateQRCode(
+  id: string,
+  branchId: string,
+  data: { active?: boolean }
+) {
+  try {
+    if (!id || !branchId) {
+      return { success: false as const, error: "QR code and branch are required." };
+    }
+
+    const existing = await prisma.qRCode.findFirst({
+      where: { id, branchId },
+    });
+    if (!existing) {
+      return { success: false as const, error: "QR code not found." };
+    }
+
+    const qr = await prisma.qRCode.update({
+      where: { id },
+      data: {
+        ...(data.active !== undefined ? { active: data.active } : {}),
+      },
+    });
+
+    revalidatePath("/dashboard/qr-codes");
+    return { success: true as const, data: qr };
+  } catch (error: unknown) {
+    console.error("Error in updateQRCode Server Action:", error);
     return { success: false as const, error: error instanceof Error ? error.message : String(error) };
   }
 }

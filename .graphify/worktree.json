@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "worktreePath": "D:\\rating website",
-  "gitDir": null,
-  "commonGitDir": null,
-  "firstSeenHead": null,
-  "lastSeenHead": null,
-  "lastAnalyzedHead": null,
+  "gitDir": "D:\\rating website\\.git",
+  "commonGitDir": "D:\\rating website\\.git",
+  "firstSeenHead": "271e20a217b181ae8b47838a5770ce6b975eff3b",
+  "lastSeenHead": "271e20a217b181ae8b47838a5770ce6b975eff3b",
+  "lastAnalyzedHead": "271e20a217b181ae8b47838a5770ce6b975eff3b",
   "createdAt": "2026-06-25T17:37:17.654Z",
-  "updatedAt": "2026-06-25T17:47:04.250Z"
+  "updatedAt": "2026-06-26T08:51:12.184Z"
 }

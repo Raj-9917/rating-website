@@ -14,6 +14,12 @@ import {
   Phone,
 } from "lucide-react";
 import { cn, formatCurrency } from "@/lib/utils";
+import {
+  SkeletonPage,
+  SkeletonPageHeader,
+  SkeletonStatsGrid,
+  SkeletonTable,
+} from "@/components/ui/skeleton";
 import { getOrders, updateOrderStatus } from "@/app/actions/dashboard";
 
 // Mock Database Order Schema
@@ -119,20 +125,11 @@ export default function OrdersPage() {
 
   if (loading) {
     return (
-      <div className="space-y-6 animate-pulse">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="space-y-2">
-            <div className="h-8 w-48 bg-[var(--bg-overlay)] rounded-xl" />
-            <div className="h-4 w-64 bg-[var(--bg-overlay)] rounded-xl" />
-          </div>
-        </div>
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="h-20 bg-[var(--bg-raised)] rounded-2xl border border-[var(--border)]" />
-          ))}
-        </div>
-        <div className="h-[200px] w-full bg-[var(--bg-overlay)] rounded-2xl" />
-      </div>
+      <SkeletonPage className="max-w-none">
+        <SkeletonPageHeader />
+        <SkeletonStatsGrid count={5} variant="simple" columnsClassName="grid-cols-2 md:grid-cols-5" />
+        <SkeletonTable rows={6} columns={5} />
+      </SkeletonPage>
     );
   }
 

@@ -17,6 +17,11 @@ import {
   HelpCircle
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import {
+  SkeletonPage,
+  SkeletonPageHeader,
+  SkeletonTable,
+} from "@/components/ui/skeleton";
 import { getReviews, replyToReview, flagReview, generateAiReviewReply } from "@/app/actions/dashboard";
 import { useDashboard } from "@/app/(dashboard)/dashboard-context";
 
@@ -158,15 +163,10 @@ export default function ReviewsPage() {
 
   if (loading && reviews.length === 0) {
     return (
-      <div className="space-y-6 animate-pulse">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="space-y-2">
-            <div className="h-8 w-48 bg-[var(--bg-overlay)] rounded-xl" />
-            <div className="h-4 w-64 bg-[var(--bg-overlay)] rounded-xl" />
-          </div>
-        </div>
-        <div className="h-[400px] w-full bg-[var(--bg-raised)] rounded-2xl border border-[var(--border)] animate-pulse" />
-      </div>
+      <SkeletonPage className="max-w-6xl">
+        <SkeletonPageHeader />
+        <SkeletonTable rows={6} columns={4} />
+      </SkeletonPage>
     );
   }
 

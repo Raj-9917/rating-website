@@ -19,12 +19,17 @@ import {
   Filter,
   CheckSquare,
   Square,
-  MoreHorizontal
+  Trash2,
 } from "lucide-react";
 import { useState, useEffect, useCallback } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { cn } from "@/lib/utils";
-import { getQRCodes, createQRCode } from "@/app/actions/dashboard";
+import {
+  SkeletonPage,
+  SkeletonPageHeader,
+  SkeletonStatsGrid,
+} from "@/components/ui/skeleton";
+import { getQRCodes, createQRCode, deleteQRCode, deleteQRCodes, updateQRCode } from "@/app/actions/dashboard";
 import { useDashboard } from "@/app/(dashboard)/dashboard-context";
 
 // Types
@@ -53,13 +58,38 @@ const fadeInUp = {
   visible: { opacity: 1, y: 0, transition: { duration: 0.3, ease: [0.16, 1, 0.3, 1] as [number, number, number, number] } },
 };
 
+function buildQRTargetUrl(
+  origin: string,
+  type: QRCodeData["type"],
+  businessSlug: string,
+  tableName?: string
+) {
+  const base = origin.replace(/\/$/, "");
+  switch (type) {
+    case "MENU":
+      return `${base}/menu/${businessSlug}`;
+    case "REVIEW":
+      return `${base}/review/${businessSlug}`;
+    case "FEEDBACK":
+      return `${base}/feedback/${businessSlug}`;
+    case "TABLE": {
+      const table = encodeURIComponent(tableName?.trim() || "");
+      return `${base}/menu/${businessSlug}?table=${table}`;
+    }
+    default:
+      return `${base}/menu/${businessSlug}`;
+  }
+}
+
 export default function QRCodesPage() {
   const { branchId, businessId, businessSlug, loading: contextLoading } = useDashboard();
   const [filter, setFilter] = useState<"ALL" | "MENU" | "REVIEW" | "TABLE" | "FEEDBACK">("ALL");
   const [search, setSearch] = useState("");
   const [qrCodes, setQRCodes] = useState<QRCodeData[]>([]);
   const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   // Bulk actions state
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -72,10 +102,10 @@ export default function QRCodesPage() {
   // Large QR code zoom state
   const [zoomedQr, setZoomedQr] = useState<QRCodeData | null>(null);
 
-  const loadQRCodes = useCallback(async () => {
+  const loadQRCodes = useCallback(async (options?: { silent?: boolean }) => {
     if (!branchId) return;
     try {
-      setLoading(true);
+      if (!options?.silent) setLoading(true);
       const qrsRes = await getQRCodes(branchId);
       if (!qrsRes.success) {
         setError(qrsRes.error || "Failed to load QR codes");
@@ -87,7 +117,7 @@ export default function QRCodesPage() {
       console.error("Failed to load QR codes:", err);
       setError(err instanceof Error ? err.message : String(err));
     } finally {
-      setLoading(false);
+      if (!options?.silent) setLoading(false);
     }
   }, [branchId]);
 
@@ -98,34 +128,113 @@ export default function QRCodesPage() {
 
   const handleGenerateQR = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!businessId || !branchId || !businessSlug) {
+      setError("Business context is still loading. Please try again in a moment.");
+      return;
+    }
+    if (qrType === "TABLE" && !tableName.trim()) {
+      setError("Table name is required for table QR codes.");
+      return;
+    }
+
     try {
-      setLoading(true);
-      const shortCode = `${businessSlug}-${qrType.toLowerCase()}-${Math.random().toString(36).substring(2, 7)}`;
-      let targetUrl = `${window.location.origin}/${qrType.toLowerCase()}/${businessSlug}`;
-      if (qrType === "TABLE") {
-        const tableNum = tableName.replace(/\s+/g, "").toLowerCase();
-        targetUrl = `${window.location.origin}/menu/${businessSlug}?table=${tableNum}`;
-      }
+      setSubmitting(true);
+      setError(null);
+      const origin =
+        process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || window.location.origin;
+      const targetUrl = buildQRTargetUrl(origin, qrType, businessSlug, tableName);
+      const label =
+        qrType === "TABLE"
+          ? `Table — ${tableName.trim()}`
+          : undefined;
 
       const res = await createQRCode({
         businessId,
         branchId,
         type: qrType,
         targetUrl,
-        shortCode,
+        label,
+        tableName: qrType === "TABLE" ? tableName.trim() : undefined,
       });
 
       if (res.success) {
         setShowGenModal(false);
         setTableName("");
-        loadQRCodes();
+        setNotice("QR code created successfully.");
+        setSelectedIds([]);
+        await loadQRCodes({ silent: true });
       } else {
-        alert(res.error || "Failed to generate QR code");
+        setError(res.error || "Failed to generate QR code");
       }
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : String(err));
+      setError(err instanceof Error ? err.message : String(err));
     } finally {
-      setLoading(false);
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteOne = async (qr: QRCodeData) => {
+    if (!branchId) return;
+    if (!window.confirm(`Delete "${qr.name}"? This cannot be undone.`)) return;
+
+    try {
+      setSubmitting(true);
+      setError(null);
+      const res = await deleteQRCode(qr.id, branchId);
+      if (!res.success) {
+        setError(res.error || "Failed to delete QR code");
+        return;
+      }
+      setSelectedIds((prev) => prev.filter((id) => id !== qr.id));
+      setNotice("QR code deleted.");
+      await loadQRCodes({ silent: true });
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteSelected = async () => {
+    if (!branchId || selectedIds.length === 0) return;
+    if (!window.confirm(`Delete ${selectedIds.length} selected QR code(s)? This cannot be undone.`)) {
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+      setError(null);
+      const res = await deleteQRCodes(selectedIds, branchId);
+      if (!res.success) {
+        setError(res.error || "Failed to delete QR codes");
+        return;
+      }
+      setSelectedIds([]);
+      setNotice(`${res.deleted ?? selectedIds.length} QR code(s) deleted.`);
+      await loadQRCodes({ silent: true });
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleToggleActive = async (qr: QRCodeData) => {
+    if (!branchId) return;
+
+    try {
+      setSubmitting(true);
+      setError(null);
+      const res = await updateQRCode(qr.id, branchId, { active: !qr.active });
+      if (!res.success) {
+        setError(res.error || "Failed to update QR code");
+        return;
+      }
+      await loadQRCodes({ silent: true });
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -155,7 +264,7 @@ export default function QRCodesPage() {
 
   const copyURL = (url: string) => {
     navigator.clipboard.writeText(url);
-    alert("Copied URL to clipboard!");
+    setNotice("Copied URL to clipboard.");
   };
 
   const toggleSelectAll = () => {
@@ -184,15 +293,15 @@ export default function QRCodesPage() {
 
   if (loading && qrCodes.length === 0) {
     return (
-      <div className="space-y-6 animate-pulse">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="space-y-2">
-            <div className="h-8 w-48 bg-[var(--bg-overlay)] rounded-xl" />
-            <div className="h-4 w-64 bg-[var(--bg-overlay)] rounded-xl" />
-          </div>
-        </div>
-        <div className="h-[400px] w-full bg-[var(--bg-raised)] rounded-2xl border border-[var(--border)]" />
-      </div>
+      <SkeletonPage className="max-w-6xl">
+        <SkeletonPageHeader />
+        <SkeletonStatsGrid
+          count={6}
+          variant="simple"
+          columnsClassName="grid-cols-1 md:grid-cols-2 lg:grid-cols-3"
+          className="[&>div]:h-48"
+        />
+      </SkeletonPage>
     );
   }
 
@@ -216,6 +325,20 @@ export default function QRCodesPage() {
           Generate QR Code
         </button>
       </div>
+
+      {error && (
+        <div className="rounded-xl border border-[var(--color-error)]/20 bg-[var(--color-error)]/5 px-4 py-3 text-xs text-[var(--color-error)] flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {notice && !error && (
+        <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-4 py-3 text-xs text-emerald-600 flex items-center gap-2">
+          <Check className="w-4 h-4 shrink-0" />
+          <span>{notice}</span>
+        </div>
+      )}
 
       {/* Table Filters & Toolbar */}
       <div className="border border-[var(--border)] rounded-xl bg-[var(--bg)] overflow-hidden">
@@ -254,13 +377,24 @@ export default function QRCodesPage() {
 
             {/* Bulk Download button */}
             {selectedIds.length > 0 && (
-              <button
-                onClick={downloadBulk}
-                className="px-3 py-1.5 text-xs font-bold text-white bg-[var(--color-primary-500)] hover:bg-[var(--color-primary-600)] rounded-lg flex items-center gap-1 cursor-pointer transition-all shadow-sm"
-              >
-                <Download className="w-3.5 h-3.5" />
-                Bulk Download ({selectedIds.length})
-              </button>
+              <>
+                <button
+                  onClick={downloadBulk}
+                  disabled={submitting}
+                  className="px-3 py-1.5 text-xs font-bold text-white bg-[var(--color-primary-500)] hover:bg-[var(--color-primary-600)] rounded-lg flex items-center gap-1 cursor-pointer transition-all shadow-sm disabled:opacity-60"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Bulk Download ({selectedIds.length})
+                </button>
+                <button
+                  onClick={handleDeleteSelected}
+                  disabled={submitting}
+                  className="px-3 py-1.5 text-xs font-bold text-white bg-[var(--color-error)] hover:opacity-90 rounded-lg flex items-center gap-1 cursor-pointer transition-all shadow-sm disabled:opacity-60"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Delete ({selectedIds.length})
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -283,6 +417,7 @@ export default function QRCodesPage() {
                 <th className="p-4">Type</th>
                 <th className="p-4">Target URL</th>
                 <th className="p-4">Scans</th>
+                <th className="p-4">Status</th>
                 <th className="p-4">Date Created</th>
                 <th className="p-4 text-right">Actions</th>
               </tr>
@@ -290,7 +425,7 @@ export default function QRCodesPage() {
             <tbody className="divide-y divide-[var(--border)] text-xs text-[var(--text-secondary)]">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="p-12 text-center text-[var(--text-muted)] font-medium">
+                  <td colSpan={8} className="p-12 text-center text-[var(--text-muted)] font-medium">
                     No QR codes found. Click "Generate QR Code" to add a new asset.
                   </td>
                 </tr>
@@ -303,7 +438,8 @@ export default function QRCodesPage() {
                       key={qr.id}
                       className={cn(
                         "hover:bg-[var(--bg-overlay)]/10 transition-colors",
-                        isSelected && "bg-[var(--color-primary-500)]/4"
+                        isSelected && "bg-[var(--color-primary-500)]/4",
+                        !qr.active && "opacity-60"
                       )}
                     >
                       {/* Checkbox */}
@@ -362,6 +498,22 @@ export default function QRCodesPage() {
                         {qr.scans.toLocaleString()}
                       </td>
 
+                      {/* Active status */}
+                      <td className="p-4">
+                        <button
+                          onClick={() => handleToggleActive(qr)}
+                          disabled={submitting}
+                          className={cn(
+                            "px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider cursor-pointer transition-colors disabled:opacity-60",
+                            qr.active
+                              ? "bg-emerald-500/10 text-emerald-500 border border-emerald-500/20"
+                              : "bg-[var(--bg-overlay)] text-[var(--text-muted)] border border-[var(--border)]"
+                          )}
+                        >
+                          {qr.active ? "Active" : "Inactive"}
+                        </button>
+                      </td>
+
                       {/* Date created */}
                       <td className="p-4 text-[var(--text-muted)]">
                         {new Date(qr.createdAt).toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" })}
@@ -390,6 +542,14 @@ export default function QRCodesPage() {
                             title="Preview Link"
                           >
                             <Eye className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => handleDeleteOne(qr)}
+                            disabled={submitting}
+                            className="p-2 border border-[var(--border)] hover:border-[var(--color-error)]/30 hover:bg-[var(--color-error)]/5 rounded-lg cursor-pointer transition-colors text-[var(--text-secondary)] hover:text-[var(--color-error)] disabled:opacity-60"
+                            title="Delete QR Code"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       </td>
@@ -473,9 +633,10 @@ export default function QRCodesPage() {
                   </button>
                   <button
                     type="submit"
-                    className="flex-1 py-2 bg-[var(--color-primary-500)] hover:bg-[var(--color-primary-600)] text-white font-bold rounded-lg text-xs cursor-pointer"
+                    disabled={submitting}
+                    className="flex-1 py-2 bg-[var(--color-primary-500)] hover:bg-[var(--color-primary-600)] text-white font-bold rounded-lg text-xs cursor-pointer disabled:opacity-60"
                   >
-                    Generate QR Asset
+                    {submitting ? "Generating..." : "Generate QR Asset"}
                   </button>
                 </div>
               </form>

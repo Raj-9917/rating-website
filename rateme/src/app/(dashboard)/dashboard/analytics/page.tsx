@@ -20,6 +20,11 @@ import {
   Cell
 } from "recharts";
 import { formatCurrency } from "@/lib/utils";
+import {
+  SkeletonChart,
+  SkeletonPage,
+  SkeletonPageHeader,
+} from "@/components/ui/skeleton";
 
 const fadeInUp = {
   hidden: { opacity: 0, y: 15 },
@@ -57,10 +62,10 @@ export default function AnalyticsPage() {
 
   if (loading) {
     return (
-      <div className="space-y-6 animate-pulse w-full max-w-7xl mx-auto">
-        <div className="h-8 w-48 bg-[var(--bg-overlay)] rounded-xl mb-4" />
-        <div className="h-[400px] w-full bg-[var(--bg-raised)] rounded-2xl border border-[var(--border)] animate-pulse" />
-      </div>
+      <SkeletonPage>
+        <SkeletonPageHeader />
+        <SkeletonChart height={400} titleWidth="w-48" />
+      </SkeletonPage>
     );
   }
 

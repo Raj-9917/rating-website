@@ -1,0 +1,19 @@
+{
+  "0": "Business Dashboard & Public Pages",
+  "1": "Supabase Auth & Navigation Layout",
+  "2": "Orders, Feedback & Live Analytics",
+  "3": "Prisma Database Schema Initialization",
+  "4": "Landing Page & Common Utils",
+  "5": "AI Review Reply & Insights",
+  "6": "Interactive Menu Management",
+  "7": "Prisma Database Seed Script",
+  "8": "QR Code Generation & Management",
+  "9": "App Root Layout & Fonts",
+  "10": "Proxy Config & Supabase Session Middleware",
+  "11": "Prisma DB Client & Test Route",
+  "12": "Auth Page Layout & Metadata",
+  "13": "AI Coding Assistant Rules",
+  "14": "Branches Redirect Page",
+  "15": "Customer Experience Layout",
+  "16": "Dashboard Loading State"
+}

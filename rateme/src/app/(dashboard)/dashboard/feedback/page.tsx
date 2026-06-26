@@ -4,6 +4,12 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Inbox, Search, CheckCircle, ShieldCheck, Star } from "lucide-react";
 import { useState, useEffect, useCallback } from "react";
 import { cn } from "@/lib/utils";
+import {
+  SkeletonPage,
+  SkeletonPageHeader,
+  SkeletonStatsGrid,
+  SkeletonTable,
+} from "@/components/ui/skeleton";
 import { useDashboard } from "@/app/(dashboard)/dashboard-context";
 import { getFeedback, updateFeedbackStatus } from "@/app/actions/dashboard";
 
@@ -78,20 +84,11 @@ export default function FeedbackPage() {
 
   if (loading) {
     return (
-      <div className="space-y-6 animate-pulse w-full max-w-7xl mx-auto">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="space-y-2">
-            <div className="h-8 w-48 bg-[var(--bg-overlay)] rounded-xl" />
-            <div className="h-4 w-64 bg-[var(--bg-overlay)] rounded-xl" />
-          </div>
-        </div>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="h-24 bg-[var(--bg-raised)] rounded-2xl border border-[var(--border)]" />
-          ))}
-        </div>
-        <div className="h-[300px] w-full bg-[var(--bg-overlay)] rounded-2xl animate-pulse" />
-      </div>
+      <SkeletonPage>
+        <SkeletonPageHeader />
+        <SkeletonStatsGrid count={4} variant="simple" columnsClassName="grid-cols-2 md:grid-cols-4" />
+        <SkeletonTable rows={5} columns={4} />
+      </SkeletonPage>
     );
   }
 

@@ -20,6 +20,11 @@ import {
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { cn, formatCurrency } from "@/lib/utils";
+import {
+  SkeletonPage,
+  SkeletonPageHeader,
+  SkeletonTable,
+} from "@/components/ui/skeleton";
 import { getMenuData, upsertMenuItem, deleteMenuItem, createCategory, deleteCategory } from "@/app/actions/dashboard";
 import { AlertCircle } from "lucide-react";
 
@@ -241,19 +246,10 @@ export default function MenuManagementPage() {
 
   if (loading) {
     return (
-      <div className="space-y-6 animate-pulse">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="space-y-2">
-            <div className="h-8 w-48 bg-[var(--bg-overlay)] rounded-xl" />
-            <div className="h-4 w-64 bg-[var(--bg-overlay)] rounded-xl" />
-          </div>
-          <div className="flex gap-3">
-            <div className="h-10 w-24 bg-[var(--bg-overlay)] rounded-xl" />
-            <div className="h-10 w-32 bg-[var(--bg-overlay)] rounded-xl" />
-          </div>
-        </div>
-        <div className="h-[200px] w-full bg-[var(--bg-overlay)] rounded-2xl animate-pulse" />
-      </div>
+      <SkeletonPage className="max-w-none">
+        <SkeletonPageHeader actions />
+        <SkeletonTable rows={6} columns={5} />
+      </SkeletonPage>
     );
   }
 
