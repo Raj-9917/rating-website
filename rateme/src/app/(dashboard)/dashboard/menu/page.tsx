@@ -15,10 +15,12 @@ import {
   Leaf,
   Flame,
   CircleDot,
+  FolderPlus,
+  Layers,
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { cn, formatCurrency } from "@/lib/utils";
-import { getMenuData, upsertMenuItem, deleteMenuItem } from "@/app/actions/dashboard";
+import { getMenuData, upsertMenuItem, deleteMenuItem, createCategory, deleteCategory } from "@/app/actions/dashboard";
 import { AlertCircle } from "lucide-react";
 
 // Types
@@ -82,6 +84,10 @@ export default function MenuManagementPage() {
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [showCategoryModal, setShowCategoryModal] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [newCategoryDesc, setNewCategoryDesc] = useState("");
+  const [categoryLoading, setCategoryLoading] = useState(false);
 
   // Form State
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
@@ -127,10 +133,14 @@ export default function MenuManagementPage() {
     setShowAddModal(true);
   };
 
-  const handleAddNewClick = () => {
+  const handleAddNewClick = (categoryId?: string) => {
+    if (categories.length === 0) {
+      setShowCategoryModal(true);
+      return;
+    }
     setEditingItem(null);
     setFormData({
-      categoryId: categories[0]?.id || "",
+      categoryId: categoryId || "",
       name: "",
       description: "",
       price: "",
@@ -139,6 +149,41 @@ export default function MenuManagementPage() {
       active: true,
     });
     setShowAddModal(true);
+  };
+
+  const handleCreateCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newCategoryName.trim() || !branchId) return;
+    setCategoryLoading(true);
+    try {
+      const res = await createCategory(branchId, newCategoryName, newCategoryDesc);
+      if (res.success) {
+        setShowCategoryModal(false);
+        setNewCategoryName("");
+        setNewCategoryDesc("");
+        loadMenu();
+      } else {
+        alert(res.error || "Failed to create category");
+      }
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : String(err));
+    } finally {
+      setCategoryLoading(false);
+    }
+  };
+
+  const handleDeleteCategory = async (categoryId: string, categoryName: string) => {
+    if (!confirm(`Delete category "${categoryName}" and all its items? This cannot be undone.`)) return;
+    try {
+      const res = await deleteCategory(categoryId);
+      if (res.success) {
+        loadMenu();
+      } else {
+        alert(res.error || "Failed to delete category");
+      }
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : String(err));
+    }
   };
 
   const handleSaveItem = async (e: React.FormEvent) => {
@@ -253,7 +298,14 @@ export default function MenuManagementPage() {
             Preview Menu
           </a>
           <button
-            onClick={handleAddNewClick}
+            onClick={() => setShowCategoryModal(true)}
+            className="px-4 py-2.5 rounded-xl text-sm font-medium border border-[var(--border)] hover:bg-[var(--bg-overlay)] transition-all flex items-center gap-2"
+          >
+            <FolderPlus className="w-4 h-4" />
+            New Category
+          </button>
+          <button
+            onClick={() => handleAddNewClick()}
             className="px-4 py-2.5 rounded-xl text-sm font-semibold text-white gradient-primary hover:shadow-[var(--shadow-glow-sm)] transition-all flex items-center gap-2"
           >
             <Plus className="w-4 h-4" />
@@ -288,6 +340,31 @@ export default function MenuManagementPage() {
         </select>
       </motion.div>
 
+      {/* Empty State - No Categories */}
+      {categories.length === 0 && (
+        <motion.div
+          variants={fadeInUp}
+          className="rounded-2xl border-2 border-dashed border-[var(--border)] bg-[var(--bg-raised)] p-12 text-center"
+        >
+          <div className="w-16 h-16 rounded-2xl bg-[var(--color-primary-500)]/10 flex items-center justify-center mx-auto mb-4">
+            <Layers className="w-8 h-8 text-[var(--color-primary-400)]" />
+          </div>
+          <h3 className="text-lg font-bold mb-2" style={{ fontFamily: "var(--font-display)" }}>
+            No Categories Yet
+          </h3>
+          <p className="text-sm text-[var(--text-muted)] mb-6 max-w-sm mx-auto">
+            Start building your digital menu by creating your first category (e.g. Starters, Main Course, Beverages).
+          </p>
+          <button
+            onClick={() => setShowCategoryModal(true)}
+            className="px-6 py-3 rounded-xl text-sm font-semibold text-white gradient-primary hover:shadow-[var(--shadow-glow-sm)] transition-all inline-flex items-center gap-2"
+          >
+            <FolderPlus className="w-4 h-4" />
+            Create Your First Category
+          </button>
+        </motion.div>
+      )}
+
       {/* Categories & Items */}
       {categories.map((category) => (
         <motion.div
@@ -319,10 +396,18 @@ export default function MenuManagementPage() {
             </div>
             <div className="flex items-center gap-2">
               <button
-                onClick={(e) => { e.stopPropagation(); handleAddNewClick(); }}
+                onClick={(e) => { e.stopPropagation(); handleAddNewClick(category.id); }}
                 className="p-1.5 rounded-lg hover:bg-[var(--bg-overlay)] transition-colors"
+                title="Add item to this category"
               >
                 <Plus className="w-4 h-4 text-[var(--text-muted)]" />
+              </button>
+              <button
+                onClick={(e) => { e.stopPropagation(); handleDeleteCategory(category.id, category.name); }}
+                className="p-1.5 rounded-lg hover:bg-[var(--color-error)]/10 transition-colors"
+                title="Delete category"
+              >
+                <Trash2 className="w-3.5 h-3.5 text-[var(--text-muted)] hover:text-[var(--color-error)]" />
               </button>
               <ChevronDown className={cn("w-4 h-4 text-[var(--text-muted)] transition-transform", activeCategory === category.id && "rotate-180")} />
             </div>
@@ -513,14 +598,26 @@ export default function MenuManagementPage() {
                     <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">Category</label>
                     <select
                       value={formData.categoryId}
-                      onChange={(e) => setFormData((prev) => ({ ...prev, categoryId: e.target.value }))}
+                      onChange={(e) => {
+                        if (e.target.value === "__create_new__") {
+                          setShowAddModal(false);
+                          setShowCategoryModal(true);
+                          return;
+                        }
+                        setFormData((prev) => ({ ...prev, categoryId: e.target.value }));
+                      }}
+                      required
                       className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-raised)] border border-[var(--border)] text-sm focus:outline-none focus:border-[var(--color-primary-500)] transition-colors"
                     >
+                      <option value="" disabled>
+                        Select Category
+                      </option>
                       {categories.map((cat) => (
                         <option key={cat.id} value={cat.id}>
                           {cat.name}
                         </option>
                       ))}
+                      <option value="__create_new__">+ Create New Category</option>
                     </select>
                   </div>
                 </div>
@@ -586,6 +683,83 @@ export default function MenuManagementPage() {
                   >
                     <Check className="w-4 h-4" />
                     Save Item
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Category Creation Modal */}
+      <AnimatePresence>
+        {showCategoryModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 bg-black/60 backdrop-blur-sm"
+              onClick={() => setShowCategoryModal(false)}
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="relative w-full max-w-md glass rounded-2xl p-6 border border-[var(--border)] shadow-2xl z-10"
+            >
+              <div className="flex items-center justify-between mb-6">
+                <h3 className="text-lg font-bold" style={{ fontFamily: "var(--font-display)" }}>
+                  Create Category
+                </h3>
+                <button
+                  onClick={() => setShowCategoryModal(false)}
+                  className="p-1 rounded-lg hover:bg-[var(--bg-overlay)] transition-colors"
+                >
+                  <X className="w-5 h-5 text-[var(--text-muted)]" />
+                </button>
+              </div>
+
+              <form onSubmit={handleCreateCategory} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">Category Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={newCategoryName}
+                    onChange={(e) => setNewCategoryName(e.target.value)}
+                    placeholder="e.g. Starters, Main Course, Beverages"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-raised)] border border-[var(--border)] text-sm placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--color-primary-500)] transition-colors"
+                    autoFocus
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">Description (optional)</label>
+                  <input
+                    type="text"
+                    value={newCategoryDesc}
+                    onChange={(e) => setNewCategoryDesc(e.target.value)}
+                    placeholder="e.g. Freshly prepared appetizers"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-raised)] border border-[var(--border)] text-sm placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--color-primary-500)] transition-colors"
+                  />
+                </div>
+
+                <div className="flex gap-3 pt-4 border-t border-[var(--border)]">
+                  <button
+                    type="button"
+                    onClick={() => setShowCategoryModal(false)}
+                    className="flex-1 py-2.5 rounded-xl text-xs font-semibold border border-[var(--border)] hover:bg-[var(--bg-overlay)] transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={categoryLoading}
+                    className="flex-1 py-2.5 rounded-xl text-xs font-bold text-white gradient-primary shadow-[var(--shadow-glow-sm)] flex items-center justify-center gap-1.5 disabled:opacity-50"
+                  >
+                    <FolderPlus className="w-4 h-4" />
+                    {categoryLoading ? "Creating..." : "Create Category"}
                   </button>
                 </div>
               </form>

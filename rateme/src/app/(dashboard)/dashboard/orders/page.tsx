@@ -30,7 +30,7 @@ interface Order {
   customerPhone: string;
   tableNumber?: string;
   mode: "DINE_IN" | "ONLINE_PAYMENT" | "PICKUP" | "WHATSAPP";
-  status: "PENDING" | "PREPARING" | "READY" | "DELIVERED" | "CANCELLED";
+  status: "PENDING" | "CONFIRMED" | "PREPARING" | "READY" | "DELIVERED" | "CANCELLED";
   paymentStatus: "PENDING" | "PAID" | "FAILED" | "REFUNDED";
   total: number;
   notes?: string;
@@ -47,7 +47,7 @@ import { useCallback } from "react";
 export default function OrdersPage() {
   const { branchId, loading: contextLoading, orders: cachedOrders, ordersLoading, fetchOrders } = useDashboard();
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"ALL" | "PENDING" | "PREPARING" | "READY" | "DELIVERED">("ALL");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "PENDING" | "CONFIRMED" | "PREPARING" | "READY" | "DELIVERED">("ALL");
   const [modeFilter, setModeFilter] = useState<"ALL" | "DINE_IN" | "ONLINE_PAYMENT" | "PICKUP" | "WHATSAPP">("ALL");
   const [error, setError] = useState<string | null>(null);
 
@@ -66,7 +66,8 @@ export default function OrdersPage() {
   // Lifecycle transitions
   const advanceOrderStatus = async (orderId: string, currentStatus: string) => {
     let nextStatus: Order["status"] = "PENDING";
-    if (currentStatus === "PENDING") nextStatus = "PREPARING";
+    if (currentStatus === "PENDING") nextStatus = "CONFIRMED";
+    else if (currentStatus === "CONFIRMED") nextStatus = "PREPARING";
     else if (currentStatus === "PREPARING") nextStatus = "READY";
     else if (currentStatus === "READY") nextStatus = "DELIVERED";
 
@@ -230,7 +231,7 @@ export default function OrdersPage() {
 
         {/* Status Filters */}
         <div className="flex bg-[var(--bg)] rounded-xl p-1 border border-[var(--border)] overflow-x-auto scrollbar-none">
-          {(["ALL", "PENDING", "PREPARING", "READY", "DELIVERED"] as const).map((status) => (
+          {(["ALL", "PENDING", "CONFIRMED", "PREPARING", "READY", "DELIVERED"] as const).map((status) => (
             <button
               key={status}
               onClick={() => setStatusFilter(status)}
@@ -284,7 +285,7 @@ export default function OrdersPage() {
                 transition={{ duration: 0.15 }}
                 className={cn(
                   "rounded-2xl border bg-[var(--bg-raised)] overflow-hidden flex flex-col justify-between hover:shadow-[var(--shadow-card)] transition-shadow duration-300",
-                  order.status === "PENDING" ? "border-[var(--color-warning)]/30" : "border-[var(--border)]"
+                  order.status === "PENDING" ? "border-[var(--color-warning)]/30" : order.status === "CONFIRMED" ? "border-[var(--color-info)]/30" : "border-[var(--border)]"
                 )}
               >
                 {/* Card Header */}
@@ -304,6 +305,7 @@ export default function OrdersPage() {
                     className={cn(
                       "px-2.5 py-1 rounded-full text-[10px] font-bold uppercase",
                       order.status === "PENDING" ? "bg-[var(--color-warning)]/15 text-[var(--color-warning)]" :
+                      order.status === "CONFIRMED" ? "bg-[var(--color-info)]/15 text-[var(--color-info)]" :
                       order.status === "PREPARING" ? "bg-[var(--color-info)]/15 text-[var(--color-info)]" :
                       order.status === "READY" ? "bg-[var(--color-primary-500)]/15 text-[var(--color-primary-400)]" :
                       order.status === "DELIVERED" ? "bg-[var(--color-success)]/15 text-[var(--color-success)]" :
@@ -405,6 +407,11 @@ export default function OrdersPage() {
                         {order.status === "PENDING" && (
                           <>
                             <CheckCircle2 className="w-4 h-4" /> Approve Order
+                          </>
+                        )}
+                        {order.status === "CONFIRMED" && (
+                          <>
+                            <UtensilsCrossed className="w-4 h-4" /> Start Preparing
                           </>
                         )}
                         {order.status === "PREPARING" && (

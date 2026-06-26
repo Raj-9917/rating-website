@@ -3,7 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import { revalidatePath, unstable_cache, revalidateTag } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { BusinessType } from "@prisma/client";
+import { BusinessType, OrderMode, FeedbackType } from "@prisma/client";
 import { cookies } from "next/headers";
 
 // ============================================================================
@@ -447,6 +447,65 @@ export async function deleteMenuItem(id: string) {
   }
 }
 
+export async function createCategory(branchId: string, name: string, description?: string) {
+  try {
+    if (!branchId || !name.trim()) {
+      return { success: false as const, error: "Branch ID and category name are required." };
+    }
+
+    // Find or create a Menu for this branch
+    let menu = await prisma.menu.findFirst({
+      where: { branchId, active: true },
+    });
+
+    if (!menu) {
+      menu = await prisma.menu.create({
+        data: {
+          branchId,
+          name: "Main Menu",
+          active: true,
+        },
+      });
+    }
+
+    // Get the next sort order
+    const maxSort = await prisma.category.aggregate({
+      where: { menuId: menu.id },
+      _max: { sortOrder: true },
+    });
+
+    const category = await prisma.category.create({
+      data: {
+        menuId: menu.id,
+        name: name.trim(),
+        description: description?.trim() || null,
+        sortOrder: (maxSort._max.sortOrder ?? -1) + 1,
+      },
+    });
+
+    revalidatePath("/dashboard/menu");
+    revalidateTag("public-menu", "max");
+    return { success: true as const, data: category };
+  } catch (error: unknown) {
+    console.error("Error in createCategory Server Action:", error);
+    return { success: false as const, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+export async function deleteCategory(id: string) {
+  try {
+    await prisma.category.delete({
+      where: { id },
+    });
+    revalidatePath("/dashboard/menu");
+    revalidateTag("public-menu", "max");
+    return { success: true as const };
+  } catch (error: unknown) {
+    console.error("Error in deleteCategory Server Action:", error);
+    return { success: false as const, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
 // ============================================================================
 // LIVE ORDERS ACTIONS
 // ============================================================================
@@ -495,7 +554,7 @@ export async function getOrders(branchId: string) {
   }
 }
 
-export async function updateOrderStatus(orderId: string, status: "PENDING" | "PREPARING" | "READY" | "DELIVERED" | "CANCELLED") {
+export async function updateOrderStatus(orderId: string, status: "PENDING" | "CONFIRMED" | "PREPARING" | "READY" | "DELIVERED" | "CANCELLED") {
   try {
     const updated = await prisma.order.update({
       where: { id: orderId },
@@ -721,15 +780,26 @@ export async function getPublicMenu(slug: string) {
       });
     }
 
+    // Build address from branch fields
+    const addressParts = [branch?.address, branch?.city, branch?.state].filter(Boolean);
+    const fullAddress = addressParts.length > 0 ? addressParts.join(", ") : "";
+
+    // Phone: prefer branch phone, fallback to business phone
+    const phoneNumber = branch?.phone || business.phone || "";
+
+    // Hours: check business settings
+    const settings = (business.settings && typeof business.settings === "object") ? business.settings as Record<string, unknown> : {};
+    const hours = (settings.hours as string) || "";
+
     const restaurant = {
       name: business.name,
       tagline: business.description || "Authentic Cuisine",
       rating,
       reviews: reviewsCount,
-      address: branch?.address || "MG Road, Mumbai",
-      phone: business.phone || "+91 98765 43210",
-      hours: "11:00 AM - 11:00 PM",
-      logo: "🌶️",
+      address: fullAddress,
+      phone: phoneNumber,
+      hours,
+      logo: business.logoUrl || "🌶️",
     };
 
     if (!menu) {
@@ -1712,5 +1782,240 @@ export async function createBranch(businessId: string, data: { name: string; add
     return { success: false as const, error: error instanceof Error ? error.message : String(error) };
   }
 }
+
+// ============================================================================
+// CUSTOMER ORDER PLACEMENT
+// ============================================================================
+
+export async function placeOrder(data: {
+  slug: string;
+  customerPhone: string;
+  customerName?: string;
+  tableNumber?: string;
+  items: Array<{ menuItemId: string; quantity: number; price: number }>;
+  mode?: OrderMode;
+  notes?: string;
+}) {
+  try {
+    const business = await prisma.business.findUnique({
+      where: { slug: data.slug },
+      include: {
+        branches: {
+          take: 1,
+        },
+      },
+    });
+
+    if (!business || business.branches.length === 0) {
+      return { success: false as const, error: "Restaurant branch not found" };
+    }
+
+    const branchId = business.branches[0].id;
+
+    // Resolve or find Table if tableNumber is provided
+    let tableId: string | null = null;
+    if (data.tableNumber) {
+      const normalizedNum = parseInt(data.tableNumber.replace(/\D/g, ""), 10);
+      if (!isNaN(normalizedNum)) {
+        let table = await prisma.table.findFirst({
+          where: {
+            branchId: branchId,
+            number: normalizedNum,
+          },
+        });
+        
+        // If table doesn't exist, let's auto-create it so orders don't crash
+        if (!table) {
+          table = await prisma.table.create({
+            data: {
+              branchId: branchId,
+              name: `Table ${normalizedNum}`,
+              number: normalizedNum,
+            },
+          });
+        }
+        tableId = table.id;
+      }
+    }
+
+    // Generate unique order number (e.g., #ORD-12345)
+    const orderNumber = `ORD-${Date.now().toString().slice(-6)}-${Math.floor(Math.random() * 1000)}`;
+
+    const subtotal = data.items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+    const tax = subtotal * 0.05; // 5% GST
+    const total = subtotal + tax;
+
+    const order = await prisma.order.create({
+      data: {
+        branchId,
+        tableId,
+        orderNumber,
+        mode: data.mode || "DINE_IN",
+        status: "PENDING",
+        paymentStatus: "PENDING",
+        subtotal: subtotal,
+        tax: tax,
+        total: total,
+        customerPhone: data.customerPhone,
+        customerName: data.customerName || "Guest",
+        notes: data.notes,
+        items: {
+          create: data.items.map((item) => ({
+            menuItemId: item.menuItemId,
+            quantity: item.quantity,
+            price: item.price,
+          })),
+        },
+      },
+    });
+
+    revalidatePath("/dashboard/orders");
+
+    return { success: true as const, order };
+  } catch (error: unknown) {
+    console.error("Error in placeOrder Server Action:", error);
+    return { success: false as const, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+// ============================================================================
+// CUSTOMER ORDER TRACKING
+// ============================================================================
+
+export async function getOrderStatus(orderNumber: string, customerPhone: string) {
+  try {
+    if (!orderNumber || !customerPhone) {
+      return { success: false as const, error: "Order number and phone are required." };
+    }
+
+    const order = await prisma.order.findUnique({
+      where: { orderNumber },
+      include: {
+        items: {
+          include: {
+            menuItem: {
+              select: { name: true, imageUrl: true },
+            },
+          },
+        },
+        table: {
+          select: { name: true, number: true },
+        },
+        branch: {
+          select: {
+            name: true,
+            business: {
+              select: { name: true, slug: true },
+            },
+          },
+        },
+      },
+    });
+
+    if (!order) {
+      return { success: false as const, error: "Order not found." };
+    }
+
+    // Verify phone matches for security
+    if (order.customerPhone !== customerPhone) {
+      return { success: false as const, error: "Phone number does not match this order." };
+    }
+
+    return {
+      success: true as const,
+      data: {
+        orderNumber: order.orderNumber,
+        status: order.status,
+        mode: order.mode,
+        customerName: order.customerName,
+        table: order.table ? { name: order.table.name, number: order.table.number } : null,
+        items: order.items.map((item) => ({
+          name: item.menuItem.name,
+          quantity: item.quantity,
+          price: Number(item.price),
+        })),
+        subtotal: Number(order.subtotal),
+        tax: Number(order.tax),
+        total: Number(order.total),
+        createdAt: order.createdAt.toISOString(),
+        updatedAt: order.updatedAt.toISOString(),
+        restaurantName: order.branch.business.name,
+        branchName: order.branch.name,
+        slug: order.branch.business.slug,
+      },
+    };
+  } catch (error: unknown) {
+    console.error("Error in getOrderStatus:", error);
+    return { success: false as const, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+// ============================================================================
+// CUSTOMER FEEDBACK SUBMISSION
+// ============================================================================
+
+export async function submitFeedback(data: {
+  slug: string;
+  customerName: string;
+  customerEmail?: string;
+  type: FeedbackType;
+  content: string;
+  rating?: number;
+  anonymous?: boolean;
+}) {
+  try {
+    const business = await prisma.business.findUnique({
+      where: { slug: data.slug },
+      include: {
+        branches: {
+          take: 1,
+        },
+      },
+    });
+
+    if (!business || business.branches.length === 0) {
+      return { success: false as const, error: "Restaurant branch not found" };
+    }
+
+    const branchId = business.branches[0].id;
+
+    let customerId: string | null = null;
+    if (!data.anonymous && data.customerEmail) {
+      let user = await prisma.user.findUnique({
+        where: { email: data.customerEmail },
+      });
+      if (!user) {
+        user = await prisma.user.create({
+          data: {
+            email: data.customerEmail,
+            name: data.customerName || "Guest Customer",
+            role: "CUSTOMER",
+          },
+        });
+      }
+      customerId = user.id;
+    }
+
+    const fb = await prisma.feedback.create({
+      data: {
+        branchId,
+        customerId,
+        type: data.type,
+        content: data.content,
+        rating: data.rating,
+        anonymous: data.anonymous || false,
+        status: "NEW",
+      },
+    });
+
+    revalidatePath("/dashboard/feedback");
+
+    return { success: true as const, data: fb };
+  } catch (error: unknown) {
+    console.error("Error in submitFeedback Server Action:", error);
+    return { success: false as const, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
 
 
