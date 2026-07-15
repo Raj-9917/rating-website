@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://rateme.ai"),
+  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://www.rateme.co.in"),
   title: {
     default: "Rateme — World-Class Customer Reviews & Digital Menus",
     template: "%s | Rateme",
@@ -22,7 +22,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "en_IN",
-    url: "https://rateme.ai",
+    url: "https://www.rateme.co.in",
     siteName: "Rateme",
     title: "Rateme — World-Class Customer Reviews",
     description:
@@ -37,6 +37,9 @@ export const metadata: Metadata = {
   robots: {
     index: true,
     follow: true,
+  },
+  alternates: {
+    canonical: "/",
   },
 };
 
