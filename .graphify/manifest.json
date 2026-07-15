@@ -3,25 +3,9 @@
     "mtime": 1781967094541.013,
     "hash": "dfa1f5f6a7037bf39dc510f30b180002"
   },
-  "D:/rating website/rateme/next.config.ts": {
-    "mtime": 1782208729049.0898,
-    "hash": "74b32542817e25e1deab44d1e3622db5"
-  },
   "D:/rating website/rateme/postcss.config.mjs": {
     "mtime": 1781967094564.2153,
     "hash": "239f3ebf717465dc636818a1a619398d"
-  },
-  "D:/rating website/rateme/prisma.config.ts": {
-    "mtime": 1781985331627.4155,
-    "hash": "cc625153d5063111f345f44cdb990209"
-  },
-  "D:/rating website/rateme/prisma/migrations/20260620195458_init/migration.sql": {
-    "mtime": 1781985298583.858,
-    "hash": "f3c347709e904ca08ff658e2c74a37ab"
-  },
-  "D:/rating website/rateme/prisma/seed.js": {
-    "mtime": 1782297157984.6414,
-    "hash": "f2e82e792b2b27e48f39fd973b28fd37"
   },
   "D:/rating website/rateme/src/app/(auth)/forgot-password/page.tsx": {
     "mtime": 1782139523572.395,
@@ -32,39 +16,39 @@
     "hash": "df3da88b714516f1ada861ea1eeab56f"
   },
   "D:/rating website/rateme/src/app/(auth)/login/page.tsx": {
-    "mtime": 1782297899191.1921,
-    "hash": "4639b26255357467b64b08bff008c47d"
+    "mtime": 1782555321482.122,
+    "hash": "695b72cf66bb09aaf7a67d48c1a4fc76"
   },
   "D:/rating website/rateme/src/app/(auth)/register/page.tsx": {
-    "mtime": 1782297908817.4631,
-    "hash": "eb5cb2709f33111ea4044c56d55dd50b"
+    "mtime": 1782555321482.122,
+    "hash": "43ef1529e0099747e97abfd6162d6993"
   },
   "D:/rating website/rateme/src/app/(customer)/layout.tsx": {
     "mtime": 1781968012232.76,
     "hash": "b0f3a6bbc0064c5c006bafcabdfda121"
   },
   "D:/rating website/rateme/src/app/(customer)/menu/[slug]/page.tsx": {
-    "mtime": 1782450539012.783,
-    "hash": "b61329779000e61b3fe97ae9da61b768"
+    "mtime": 1782846293913.639,
+    "hash": "314156b64889c5118115ae1a238fa336"
   },
   "D:/rating website/rateme/src/app/(customer)/review/[slug]/page.tsx": {
-    "mtime": 1782136903707.126,
-    "hash": "2c4257bae7d993fb3f141374ef00b8b1"
+    "mtime": 1782846798662.711,
+    "hash": "6655216efd989a6ebd6924b1fa440a58"
   },
   "D:/rating website/rateme/src/app/(dashboard)/dashboard-client-layout.tsx": {
-    "mtime": 1782317748761.468,
-    "hash": "aaf749a10c8f5ca5ad0f8e6934afe2c3"
+    "mtime": 1782847027009.7727,
+    "hash": "099b78b545c9fb3bf7623edfd25b05f5"
   },
   "D:/rating website/rateme/src/app/(dashboard)/dashboard-context.tsx": {
-    "mtime": 1782320844764.7732,
-    "hash": "c4b80d433ae13065afbe5fbfd5d33956"
+    "mtime": 1782752531410.4622,
+    "hash": "cf2fbee778644b8b09e97b58aec3851d"
   },
   "D:/rating website/rateme/src/app/(dashboard)/dashboard/ai-insights/page.tsx": {
-    "mtime": 1782463418719.8652,
+    "mtime": 1784048282509.7236,
     "hash": "cf65579113addc5565d6b5b72786ce7b"
   },
   "D:/rating website/rateme/src/app/(dashboard)/dashboard/analytics/page.tsx": {
-    "mtime": 1782463401960.9187,
+    "mtime": 1784048282511.7246,
     "hash": "96daf60e9d9c7d280f7e4206e9e147ff"
   },
   "D:/rating website/rateme/src/app/(dashboard)/dashboard/branches/page.tsx": {
@@ -72,11 +56,11 @@
     "hash": "f30b748dd520edad21cccd4345ca04d8"
   },
   "D:/rating website/rateme/src/app/(dashboard)/dashboard/feedback/page.tsx": {
-    "mtime": 1782463399733.7278,
+    "mtime": 1784048282513.724,
     "hash": "92572a967424712d59a909dde88c5ebf"
   },
   "D:/rating website/rateme/src/app/(dashboard)/dashboard/loading.tsx": {
-    "mtime": 1782463381724.138,
+    "mtime": 1784048282517.794,
     "hash": "bf025261f7bb6b3b2789c5684bcd473f"
   },
   "D:/rating website/rateme/src/app/(dashboard)/dashboard/loyalty/page.tsx": {
@@ -84,32 +68,32 @@
     "hash": "b5319d70d9ca5a834d734f58508fa845"
   },
   "D:/rating website/rateme/src/app/(dashboard)/dashboard/menu/page.tsx": {
-    "mtime": 1782463422706.2144,
-    "hash": "cd12c431d35f926841e3bbc5e6c10be6"
+    "mtime": 1784048282517.794,
+    "hash": "695187ed6575f29217f3d2c429042591"
   },
   "D:/rating website/rateme/src/app/(dashboard)/dashboard/orders/page.tsx": {
-    "mtime": 1782463396427.1555,
-    "hash": "01375331f7b91aa2e2973bbcdd652cfd"
+    "mtime": 1784048282517.794,
+    "hash": "9d7532aafb9398f5eacc85130321e513"
   },
   "D:/rating website/rateme/src/app/(dashboard)/dashboard/overview/page.tsx": {
-    "mtime": 1782463392729.7805,
-    "hash": "c64d6ef8fbbaf21bffde68b565a79450"
+    "mtime": 1784048282513.724,
+    "hash": "8dfb1b29158104e779fbb026e747eb65"
   },
   "D:/rating website/rateme/src/app/(dashboard)/dashboard/page.tsx": {
     "mtime": 1781979477230.3582,
     "hash": "9d1453e445479a8ceca4f6c3719cf04a"
   },
   "D:/rating website/rateme/src/app/(dashboard)/dashboard/qr-codes/page.tsx": {
-    "mtime": 1782463818334.3303,
-    "hash": "66fae364333919c7de36653c96c46aa0"
+    "mtime": 1784048282517.794,
+    "hash": "5e2c4209f580cba3a1275ddae7024f2f"
   },
   "D:/rating website/rateme/src/app/(dashboard)/dashboard/reviews/page.tsx": {
-    "mtime": 1782463425884.8296,
-    "hash": "3fbf63993fa45d77858af5c6d2ee6e36"
+    "mtime": 1784048282513.724,
+    "hash": "dcba226378370970ea0c18de411febb4"
   },
   "D:/rating website/rateme/src/app/(dashboard)/dashboard/settings/page.tsx": {
-    "mtime": 1782137024951.7788,
-    "hash": "9dd374ff62d2daf386ee7bd2c19bd1cd"
+    "mtime": 1782846790764.4646,
+    "hash": "7ca25258cae93645ab430dbb999ca74a"
   },
   "D:/rating website/rateme/src/app/(dashboard)/dashboard/staff/page.tsx": {
     "mtime": 1782136836763.1724,
@@ -120,32 +104,28 @@
     "hash": "5f9f2bed2fdaef63241538f4fd3347f3"
   },
   "D:/rating website/rateme/src/app/actions/auth.ts": {
-    "mtime": 1782297312949.7336,
-    "hash": "945afc36cba130d808cf6f2753dc2d71"
+    "mtime": 1782582929681.9248,
+    "hash": "c51429cad45e3c6d620a590f4253de59"
   },
   "D:/rating website/rateme/src/app/actions/dashboard.ts": {
-    "mtime": 1782463780115.799,
-    "hash": "74b55979f6255492280d0360868bbab4"
+    "mtime": 1784048282511.7246,
+    "hash": "dceb4903ede2c83f4522b472c6355a92"
   },
   "D:/rating website/rateme/src/app/api/test-db/route.ts": {
-    "mtime": 1782298007317.387,
-    "hash": "e1dc5f65391bc2263d431c95cd16174e"
+    "mtime": 1782555304963.655,
+    "hash": "5977b61c514e142955715b645f06ae0b"
   },
   "D:/rating website/rateme/src/app/auth/callback/route.ts": {
-    "mtime": 1782143448628.5044,
-    "hash": "1c5ecfb91dea82121c3f58fe4bd3488c"
+    "mtime": 1782582416646.3762,
+    "hash": "db5bdf51aa41ce72eaa44ff6ea30a954"
   },
   "D:/rating website/rateme/src/app/layout.tsx": {
-    "mtime": 1782208734047.8318,
-    "hash": "e1581d02e9cd543a39053335be19cd96"
+    "mtime": 1782820635259.3237,
+    "hash": "3d6acc06f9d2998b72a80921256e6f5e"
   },
   "D:/rating website/rateme/src/app/page.tsx": {
-    "mtime": 1782138457378.1099,
-    "hash": "e1bb3aa472b5675e15751024c5d961ea"
-  },
-  "D:/rating website/rateme/src/lib/prisma.ts": {
-    "mtime": 1782318171740.4075,
-    "hash": "9473e386856e05b3cecc0e9404f6c5d3"
+    "mtime": 1782844376169.5156,
+    "hash": "901809c3865a35f1bf596e08fc4dc3c5"
   },
   "D:/rating website/rateme/src/lib/supabase/client.ts": {
     "mtime": 1781967550645.239,
@@ -164,8 +144,8 @@
     "hash": "12d3fd98eeb609dd62e16e15a4355851"
   },
   "D:/rating website/rateme/src/proxy.ts": {
-    "mtime": 1782314732941.0703,
-    "hash": "652b100d704890f0564204f6d406d581"
+    "mtime": 1782847030696.1985,
+    "hash": "369d4e6a0cb4c492191dfdaf116a89f7"
   },
   "D:/rating website/update-git.ps1": {
     "mtime": 1782299892278.4214,
@@ -212,11 +192,11 @@
     "hash": "a2760511c65806022ad20adf74370ff3"
   },
   "D:/rating website/rateme/src/app/(customer)/feedback/[slug]/page.tsx": {
-    "mtime": 1782409508459.4521,
-    "hash": "ce9265c1a297c64d15b3a3f04dbddfb9"
+    "mtime": 1782819794564.3284,
+    "hash": "cdf7b69a8bd3535db1da65742490cf70"
   },
   "D:/rating website/.graphify/studio/assets/index-CU5cXRnL.js": {
-    "mtime": 1782408602139.209,
+    "mtime": 1782494288050.5317,
     "hash": "4a1731652aadc733229941e111688870"
   },
   "D:/rating website/rateme/src/app/(customer)/order/[orderNumber]/page.tsx": {
@@ -248,43 +228,51 @@
     "hash": "c33f9b7db92348fadff031d12f6bfb04"
   },
   "D:/rating website/.graphify/GRAPH_REPORT.md": {
-    "mtime": 1782463480961.5735,
-    "hash": "dca1aae1773ff4217beaa88250fea5fe"
+    "mtime": 1782847660623.2769,
+    "hash": "a52c5b367499253159cb9c8612a56d74"
   },
   "D:/rating website/.graphify/description-instructions/batch-000.md": {
-    "mtime": 1782409624241.656,
-    "hash": "c5f80846d005f61a6aa76503ec316205"
+    "mtime": 1782847651674.506,
+    "hash": "4ddea56b8cfd9b49a654281c34a5e762"
   },
   "D:/rating website/.graphify/description-instructions/batch-001.md": {
-    "mtime": 1782409624242.176,
-    "hash": "d391e9c7414262129043a2d5d1ade88e"
+    "mtime": 1782847651675.043,
+    "hash": "a24305b923726d7480fcc034afeaf175"
   },
   "D:/rating website/.graphify/description-instructions/batch-002.md": {
-    "mtime": 1782409624242.176,
-    "hash": "7e8ac649e292c0a0edcfe6b74cac03e0"
+    "mtime": 1782847651675.043,
+    "hash": "951ba74f3d06574f10b9b6fa9c070b06"
   },
   "D:/rating website/.graphify/description-instructions/batch-003.md": {
-    "mtime": 1782409624242.176,
-    "hash": "1de8f2467acb848ab7cdfe7e937c2ac5"
+    "mtime": 1782847651675.5862,
+    "hash": "92d9529980eadc585d4e95885b230cb9"
   },
   "D:/rating website/.graphify/description-instructions/batch-004.md": {
-    "mtime": 1782409624242.6975,
-    "hash": "fcdabf18c268fcdc1f398e97c94b6f63"
+    "mtime": 1782847651675.5862,
+    "hash": "034bfaac30696ead443f89985128d793"
   },
   "D:/rating website/.graphify/description-instructions/batch-005.md": {
-    "mtime": 1782409624242.6975,
-    "hash": "bbf6ce5d6d03ddc7af54e4ff673648cf"
+    "mtime": 1782847651676.1067,
+    "hash": "c76076820ce27e0fc0723b721c48104b"
   },
   "D:/rating website/.graphify/studio/index.html": {
-    "mtime": 1782408601565.4758,
+    "mtime": 1782494287068.3633,
     "hash": "e0de6f474f81b1f12f740e284df72b38"
   },
   "D:/rating website/.graphify/studio/studio-template.html": {
-    "mtime": 1782408601613.9,
+    "mtime": 1782494287161.733,
     "hash": "7c18608bfef6b2223ce0af585ad18e47"
   },
   "D:/rating website/.graphify/studio/studio.html": {
-    "mtime": 1782408926568.0115,
-    "hash": "0449f2085d2018eb6648fc9f844c40c8"
+    "mtime": 1782847663743.7976,
+    "hash": "a700e2b81a626f3c10f1f82d3adbfd07"
+  },
+  "D:/rating website/rateme/src/components/ui/skeleton.tsx": {
+    "mtime": 1784048282517.794,
+    "hash": "62ad51cbc8c68c02082d0f794b5a2452"
+  },
+  "D:/rating website/.graphify/2026-06-26/GRAPH_REPORT.md": {
+    "mtime": 1782463480961.5735,
+    "hash": "dca1aae1773ff4217beaa88250fea5fe"
   }
 }

@@ -10,3 +10,16 @@ tsconfig.tsbuildinfo
 next-env.d.ts
 
 .vercel
+
+# Graphify state/cache
+.graphify/branch.json
+.graphify/worktree.json
+.graphify/needs_update
+.graphify/cache/
+.graphify/*incremental.json
+.graphify/202*
+
+# IDE and local AI agent settings
+.vscode/
+.agents/
+skills-lock.json

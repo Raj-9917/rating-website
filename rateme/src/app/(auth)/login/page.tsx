@@ -78,7 +78,7 @@ function LoginPageContent() {
         }
       }
 
-      // Sync user to Prisma database (for legacy or manually created accounts)
+      // Sync user to the application database (for legacy or manually created accounts)
       if (sessionData?.user) {
         try {
           await syncUserToDatabase({

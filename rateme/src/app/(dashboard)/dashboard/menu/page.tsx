@@ -93,6 +93,7 @@ export default function MenuManagementPage() {
   const [newCategoryName, setNewCategoryName] = useState("");
   const [newCategoryDesc, setNewCategoryDesc] = useState("");
   const [categoryLoading, setCategoryLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   // Form State
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
@@ -101,6 +102,7 @@ export default function MenuManagementPage() {
     name: "",
     description: "",
     price: "",
+    imageUrl: "",
     dietaryTags: [] as string[],
     featured: false,
     active: true,
@@ -131,6 +133,7 @@ export default function MenuManagementPage() {
       name: item.name,
       description: item.description,
       price: String(item.price),
+      imageUrl: item.image || "",
       dietaryTags: item.dietaryTags || [],
       featured: item.featured,
       active: item.active,
@@ -149,6 +152,7 @@ export default function MenuManagementPage() {
       name: "",
       description: "",
       price: "",
+      imageUrl: "",
       dietaryTags: [],
       featured: false,
       active: true,
@@ -193,17 +197,20 @@ export default function MenuManagementPage() {
 
   const handleSaveItem = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     try {
       if (!formData.categoryId) {
         alert("Please select a category");
         return;
       }
+      setSaving(true);
       const res = await upsertMenuItem({
         id: editingItem?.id,
         categoryId: formData.categoryId,
         name: formData.name,
         description: formData.description,
         price: Number(formData.price),
+        imageUrl: formData.imageUrl,
         dietaryTags: formData.dietaryTags,
         featured: formData.featured,
         active: formData.active,
@@ -218,6 +225,8 @@ export default function MenuManagementPage() {
       }
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -436,8 +445,12 @@ export default function MenuManagementPage() {
                         <GripVertical className="w-4 h-4 text-[var(--text-muted)] opacity-0 group-hover:opacity-100 cursor-grab transition-opacity shrink-0" />
 
                         {/* Image Placeholder */}
-                        <div className="w-14 h-14 rounded-xl bg-[var(--bg-overlay)] flex items-center justify-center text-2xl shrink-0">
-                          {item.image || "🍲"}
+                        <div className="w-14 h-14 rounded-xl bg-[var(--bg-overlay)] flex items-center justify-center overflow-hidden shrink-0">
+                          {item.image && (item.image.startsWith("http") || item.image.startsWith("data:")) ? (
+                            <img src={item.image} alt={item.name} className="w-full h-full object-cover" />
+                          ) : (
+                            <span className="text-2xl">{item.image || "🍲"}</span>
+                          )}
                         </div>
 
                         {/* Details */}
@@ -576,6 +589,83 @@ export default function MenuManagementPage() {
                   />
                 </div>
 
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">Item Photo</label>
+                  <div className="flex gap-3 items-center">
+                    {formData.imageUrl && (
+                      <img 
+                        src={formData.imageUrl} 
+                        alt="Preview" 
+                        className="w-12 h-12 rounded-[6px] object-cover border border-[var(--border)] shrink-0"
+                      />
+                    )}
+                    <div className="flex-1">
+                      <input
+                        type="text"
+                        value={formData.imageUrl}
+                        onChange={(e) => setFormData((prev) => ({ ...prev, imageUrl: e.target.value }))}
+                        placeholder="Paste image URL (e.g. https://...)..."
+                        className="w-full px-3.5 py-2 rounded-[6px] bg-[var(--bg-raised)] border border-[var(--border)] text-xs placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--color-primary-500)] transition-colors"
+                      />
+                      <div className="mt-1.5 flex items-center gap-2">
+                        <label className="px-2.5 py-1 text-[10px] font-semibold text-white bg-[#111111] hover:bg-[#333333] rounded-[4px] cursor-pointer transition-colors">
+                          Upload File
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) {
+                                const reader = new FileReader();
+                                reader.onload = (event) => {
+                                  const img = new Image();
+                                  img.onload = () => {
+                                    const maxDim = 600;
+                                    let width = img.width;
+                                    let height = img.height;
+                                    if (width > maxDim || height > maxDim) {
+                                      if (width > height) {
+                                        height = Math.round((height * maxDim) / width);
+                                        width = maxDim;
+                                      } else {
+                                        width = Math.round((width * maxDim) / height);
+                                        height = maxDim;
+                                      }
+                                    }
+                                    const canvas = document.createElement("canvas");
+                                    canvas.width = width;
+                                    canvas.height = height;
+                                    const ctx = canvas.getContext("2d");
+                                    if (ctx) {
+                                      ctx.drawImage(img, 0, 0, width, height);
+                                      const compressedDataUrl = canvas.toDataURL("image/jpeg", 0.7);
+                                      setFormData((prev) => ({ ...prev, imageUrl: compressedDataUrl }));
+                                    } else {
+                                      setFormData((prev) => ({ ...prev, imageUrl: event.target?.result as string }));
+                                    }
+                                  };
+                                  img.src = event.target?.result as string;
+                                };
+                                reader.readAsDataURL(file);
+                              }
+                            }}
+                          />
+                        </label>
+                        {formData.imageUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setFormData((prev) => ({ ...prev, imageUrl: "" }))}
+                            className="text-[10px] font-semibold text-[#9F2F2D] hover:underline bg-transparent border-none cursor-pointer"
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">Price (₹)</label>
@@ -675,10 +765,15 @@ export default function MenuManagementPage() {
                   </button>
                   <button
                     type="submit"
-                    className="flex-1 py-2.5 rounded-xl text-xs font-bold text-white gradient-primary shadow-[var(--shadow-glow-sm)] flex items-center justify-center gap-1.5"
+                    disabled={saving}
+                    className="flex-1 py-2.5 rounded-xl text-xs font-bold text-white gradient-primary shadow-[var(--shadow-glow-sm)] flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
                   >
-                    <Check className="w-4 h-4" />
-                    Save Item
+                    {saving ? (
+                      <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    ) : (
+                      <Check className="w-4 h-4" />
+                    )}
+                    {saving ? "Saving..." : "Save Item"}
                   </button>
                 </div>
               </form>

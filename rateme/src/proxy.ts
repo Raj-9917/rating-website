@@ -10,7 +10,6 @@ export async function proxy(request: NextRequest) {
 
 export default proxy;
 
-
 export const config = {
   matcher: [
     /*

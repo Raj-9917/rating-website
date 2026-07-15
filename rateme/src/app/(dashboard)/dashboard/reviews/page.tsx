@@ -14,7 +14,8 @@ import {
   ChevronDown,
   ChevronUp,
   MessageCircle,
-  HelpCircle
+  HelpCircle,
+  RefreshCw
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -22,7 +23,7 @@ import {
   SkeletonPageHeader,
   SkeletonTable,
 } from "@/components/ui/skeleton";
-import { getReviews, replyToReview, flagReview, generateAiReviewReply } from "@/app/actions/dashboard";
+import { getReviews, replyToReview, flagReview, generateAiReviewReply, syncGoogleReviews } from "@/app/actions/dashboard";
 import { useDashboard } from "@/app/(dashboard)/dashboard-context";
 
 interface Review {
@@ -64,9 +65,46 @@ export default function ReviewsPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
+  const [syncingGoogle, setSyncingGoogle] = useState(false);
+  const [syncMessage, setSyncMessage] = useState<{ text: string; type: "success" | "error" | "info" } | null>(null);
+
+  const handleSyncGoogle = async () => {
+    if (!branchId) return;
+    try {
+      setSyncingGoogle(true);
+      setSyncMessage(null);
+      const res = await syncGoogleReviews(branchId);
+      if (res.success) {
+        setSyncMessage({
+          text: `Successfully synced ${res.count} new reviews from Google Business Profile! (Total synced: ${res.totalSynced}${res.isMock ? " - Mock Data" : ""})`,
+          type: "success",
+        });
+        await fetchReviews(true); // Force refresh reviews cache
+      } else {
+        if (res.code === "NOT_CONFIGURED") {
+          setSyncMessage({
+            text: "Google Business Profile is not connected. Please go to Settings > Integrations to configure your Google Place ID.",
+            type: "info",
+          });
+        } else {
+          setSyncMessage({
+            text: res.error || "Failed to sync Google reviews.",
+            type: "error",
+          });
+        }
+      }
+    } catch (err: any) {
+      setSyncMessage({
+        text: err.message || "An unexpected error occurred during sync.",
+        type: "error",
+      });
+    } finally {
+      setSyncingGoogle(false);
+    }
+  };
 
   const reviews = (cachedReviews || []) as Review[];
-  const loading = (reviewsLoading && reviews.length === 0) || submitting;
+  const loading = (reviewsLoading && reviews.length === 0) || submitting || syncingGoogle;
 
   const loadReviews = useCallback(async () => {
     fetchReviews(true);
@@ -173,14 +211,53 @@ export default function ReviewsPage() {
   return (
     <motion.div initial="hidden" animate="visible" variants={fadeInUp} className="space-y-6 max-w-6xl mx-auto">
       {/* Page Header */}
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-bold text-[var(--text-primary)]" style={{ fontFamily: "var(--font-display)" }}>
-          Customer Reviews
-        </h1>
-        <p className="text-xs text-[var(--text-secondary)] mt-1.5">
-          Monitor feedback scores, reply to visitors, and filter platform review streams.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold text-[var(--text-primary)]" style={{ fontFamily: "var(--font-display)" }}>
+            Customer Reviews
+          </h1>
+          <p className="text-xs text-[var(--text-secondary)] mt-1.5">
+            Monitor feedback scores, reply to visitors, and filter platform review streams.
+          </p>
+        </div>
+        <button
+          onClick={handleSyncGoogle}
+          disabled={syncingGoogle}
+          className={cn(
+            "w-full sm:w-auto px-4 py-2 bg-[var(--bg-raised)] border border-[var(--border)] rounded-xl text-xs font-bold text-[var(--text-primary)] hover:border-[var(--color-primary-500)]/50 transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+          )}
+        >
+          <RefreshCw className={cn("w-3.5 h-3.5", syncingGoogle && "animate-spin")} />
+          {syncingGoogle ? "Syncing Google..." : "Sync Google Reviews"}
+        </button>
       </div>
+
+      {/* Sync Status Banner */}
+      {syncMessage && (
+        <motion.div
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className={cn(
+            "p-3.5 rounded-xl border text-xs font-semibold flex items-center justify-between gap-3 shadow-sm",
+            syncMessage.type === "success"
+              ? "bg-[var(--color-success)]/10 border-[var(--color-success)]/20 text-[var(--color-success)]"
+              : syncMessage.type === "error"
+              ? "bg-[var(--color-error)]/10 border-[var(--color-error)]/20 text-[var(--color-error)]"
+              : "bg-[var(--color-primary-500)]/10 border-[var(--color-primary-500)]/20 text-[var(--text-secondary)]"
+          )}
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{syncMessage.text}</span>
+          </div>
+          <button
+            onClick={() => setSyncMessage(null)}
+            className="text-[10px] uppercase font-bold hover:opacity-80 transition-opacity cursor-pointer px-2 py-1 rounded-md hover:bg-black/5 dark:hover:bg-white/5"
+          >
+            Dismiss
+          </button>
+        </motion.div>
+      )}
 
       {/* Metrics Row */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

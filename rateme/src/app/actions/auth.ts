@@ -1,8 +1,10 @@
 "use server";
 
-import { prisma } from "@/lib/prisma";
+import { db } from "@/lib/drizzle";
 import { cookies } from "next/headers";
 import crypto from "crypto";
+import { eq, or } from "drizzle-orm";
+import { users, businesses, branches, loyalty_points } from "@/lib/drizzle/schema";
 
 export async function signOutUser() {
   const cookieStore = await cookies();
@@ -21,24 +23,29 @@ export async function syncUserToDatabase(data: {
   businessType?: string | null;
 }) {
   try {
-    // 1. Check if user already exists
-    let user = await prisma.user.findFirst({
-      where: {
-        OR: [
-          { supabaseAuthId: data.supabaseAuthId },
-          { email: data.email },
-        ],
-      },
-    });
+    const existingUsers = await db
+      .select()
+      .from(users)
+      .where(
+        or(
+          eq(users.supabase_auth_id, data.supabaseAuthId),
+          eq(users.email, data.email)
+        )
+      )
+      .limit(1);
 
-    // 2. If user exists, just update their auth ID if missing
+    let user = existingUsers[0] || null;
+
     if (user) {
-      if (!user.supabaseAuthId) {
-        user = await prisma.user.update({
-          where: { id: user.id },
-          data: { supabaseAuthId: data.supabaseAuthId },
-        });
+      if (!user.supabase_auth_id) {
+        const [updatedUser] = await db
+          .update(users)
+          .set({ supabase_auth_id: data.supabaseAuthId, updated_at: new Date() })
+          .where(eq(users.id, user.id))
+          .returning();
+        user = updatedUser;
       }
+
       const cookieStore = await cookies();
       cookieStore.set("rateme-user-id", user.id, {
         path: "/",
@@ -52,59 +59,64 @@ export async function syncUserToDatabase(data: {
         secure: process.env.NODE_ENV === "production",
         maxAge: 60 * 60 * 24 * 7,
       });
-      return { success: true, userId: user.id };
+      return { success: true, userId: user.id, role: user.role };
     }
 
-    // 3. Create the User
-    user = await prisma.user.create({
-      data: {
-        supabaseAuthId: data.supabaseAuthId,
+    const [createdUser] = await db
+      .insert(users)
+      .values({
+        id: crypto.randomUUID(),
+        supabase_auth_id: data.supabaseAuthId,
         email: data.email,
         name: data.name || data.email.split("@")[0],
         phone: data.phone || null,
         role: data.role || "CUSTOMER",
-      },
-    });
+        created_at: new Date(),
+        updated_at: new Date(),
+      })
+      .returning();
 
-    // 4. If they signed up as a Business Owner, provision their business and branch
+    user = createdUser;
+
     if (data.role === "BUSINESS_OWNER") {
       const bName = data.businessName || `${user.name}'s Business`;
-      // Generate a URL-friendly slug
       const baseSlug = bName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)+/g, "");
       const slug = `${baseSlug}-${Math.random().toString(36).substring(2, 6)}`;
-
-      let typeEnum: any = "RESTAURANT";
       const bType = (data.businessType || "RESTAURANT").toUpperCase();
-      if (["RESTAURANT", "CAFE", "HOTEL", "SALON", "RETAIL", "OTHER"].includes(bType)) {
-        typeEnum = bType;
-      }
+      const typeEnum = (["RESTAURANT", "CAFE", "HOTEL", "SALON", "RETAIL", "OTHER"].includes(bType)
+        ? bType
+        : "RESTAURANT") as "RESTAURANT" | "CAFE" | "HOTEL" | "SALON" | "RETAIL" | "OTHER";
 
-      const business = await prisma.business.create({
-        data: {
-          ownerId: user.id,
+      const [business] = await db
+        .insert(businesses)
+        .values({
+          id: crypto.randomUUID(),
+          owner_id: user.id,
           name: bName,
-          slug: slug,
+          slug,
           type: typeEnum,
-        },
-      });
+          created_at: new Date(),
+          updated_at: new Date(),
+        })
+        .returning();
 
-      // Provision Main Branch
-      await prisma.branch.create({
-        data: {
-          businessId: business.id,
-          name: "Main Branch",
-        },
+      await db.insert(branches).values({
+        id: crypto.randomUUID(),
+        business_id: business.id,
+        name: "Main Branch",
+        active: true,
+        created_at: new Date(),
+        updated_at: new Date(),
       });
     } else {
-      // If customer, we can provision loyalty points here
-      await prisma.loyaltyPoints.create({
-        data: {
-          customerId: user.id,
-          points: 50, // bonus points for signing up
-          totalEarned: 50,
-          totalSpent: 0,
-          tier: "BRONZE",
-        },
+      await db.insert(loyalty_points).values({
+        customer_id: user.id,
+        points: 50,
+        total_earned: 50,
+        total_spent: 0,
+        tier: "BRONZE",
+        created_at: new Date(),
+        updated_at: new Date(),
       });
     }
 
@@ -122,7 +134,7 @@ export async function syncUserToDatabase(data: {
       maxAge: 60 * 60 * 24 * 7,
     });
 
-    return { success: true, userId: user.id };
+    return { success: true, userId: user.id, role: user.role };
   } catch (error: unknown) {
     console.error("Error syncing user to database:", error);
     return { success: false, error: String(error) };
@@ -144,27 +156,29 @@ function verifyPassword(password: string, storedHash: string): boolean {
 
 export async function loginLocalUser(data: { email: string; password: string }) {
   try {
-    const user = await prisma.user.findUnique({
-      where: { email: data.email },
-    });
+    const usersResult = await db
+      .select()
+      .from(users)
+      .where(eq(users.email, data.email))
+      .limit(1);
+
+    const user = usersResult[0];
 
     if (!user) {
       return { success: false, error: "Invalid credentials" };
     }
 
-    if (user.passwordHash) {
-      const isPasswordValid = verifyPassword(data.password, user.passwordHash);
+    if (user.password_hash) {
+      const isPasswordValid = verifyPassword(data.password, user.password_hash);
       if (!isPasswordValid) {
         return { success: false, error: "Invalid credentials" };
       }
     } else {
-      // Seeded user fallback: allow login with "password123" or "password" and set the hash
       if (data.password === "password123" || data.password === "password") {
-        const hashedPassword = hashPassword(data.password);
-        await prisma.user.update({
-          where: { id: user.id },
-          data: { passwordHash: hashedPassword },
-        });
+        await db
+          .update(users)
+          .set({ password_hash: hashPassword(data.password), updated_at: new Date() })
+          .where(eq(users.id, user.id));
       } else {
         return { success: false, error: "Invalid credentials. Seeded users' default password is 'password123'." };
       }
@@ -201,63 +215,73 @@ export async function registerLocalUser(data: {
   businessType?: string | null;
 }) {
   try {
-    const existingUser = await prisma.user.findUnique({
-      where: { email: data.email },
-    });
+    const existingUsers = await db
+      .select()
+      .from(users)
+      .where(eq(users.email, data.email))
+      .limit(1);
 
-    if (existingUser) {
+    if (existingUsers.length > 0) {
       return { success: false, error: "Email already registered" };
     }
 
     const hashedPassword = data.password ? hashPassword(data.password) : null;
     const supabaseAuthId = `local-${Math.random().toString(36).substring(2, 10)}`;
 
-    const user = await prisma.user.create({
-      data: {
-        supabaseAuthId,
+    const [user] = await db
+      .insert(users)
+      .values({
+        id: crypto.randomUUID(),
+        supabase_auth_id: supabaseAuthId,
         email: data.email,
         name: data.name,
         phone: data.phone || null,
         role: data.role || "CUSTOMER",
-        passwordHash: hashedPassword,
-      },
-    });
+        password_hash: hashedPassword,
+        created_at: new Date(),
+        updated_at: new Date(),
+      })
+      .returning();
 
     if (user.role === "BUSINESS_OWNER") {
       const bName = data.businessName || `${user.name}'s Business`;
       const baseSlug = bName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)+/g, "");
       const slug = `${baseSlug}-${Math.random().toString(36).substring(2, 6)}`;
-
-      let typeEnum: any = "RESTAURANT";
       const bType = (data.businessType || "RESTAURANT").toUpperCase();
-      if (["RESTAURANT", "CAFE", "HOTEL", "SALON", "RETAIL", "OTHER"].includes(bType)) {
-        typeEnum = bType;
-      }
+      const typeEnum = (["RESTAURANT", "CAFE", "HOTEL", "SALON", "RETAIL", "OTHER"].includes(bType)
+        ? bType
+        : "RESTAURANT") as "RESTAURANT" | "CAFE" | "HOTEL" | "SALON" | "RETAIL" | "OTHER";
 
-      const business = await prisma.business.create({
-        data: {
-          ownerId: user.id,
+      const [business] = await db
+        .insert(businesses)
+        .values({
+          id: crypto.randomUUID(),
+          owner_id: user.id,
           name: bName,
-          slug: slug,
+          slug,
           type: typeEnum,
-        },
-      });
+          created_at: new Date(),
+          updated_at: new Date(),
+        })
+        .returning();
 
-      await prisma.branch.create({
-        data: {
-          businessId: business.id,
-          name: "Main Branch",
-        },
+      await db.insert(branches).values({
+        id: crypto.randomUUID(),
+        business_id: business.id,
+        name: "Main Branch",
+        active: true,
+        created_at: new Date(),
+        updated_at: new Date(),
       });
     } else {
-      await prisma.loyaltyPoints.create({
-        data: {
-          customerId: user.id,
-          points: 50,
-          totalEarned: 50,
-          totalSpent: 0,
-          tier: "BRONZE",
-        },
+      await db.insert(loyalty_points).values({
+        customer_id: user.id,
+        points: 50,
+        total_earned: 50,
+        total_spent: 0,
+        tier: "BRONZE",
+        created_at: new Date(),
+        updated_at: new Date(),
       });
     }
 

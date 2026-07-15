@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ShoppingCart,
@@ -55,6 +55,11 @@ export default function OrdersPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "PENDING" | "CONFIRMED" | "PREPARING" | "READY" | "DELIVERED">("ALL");
   const [modeFilter, setModeFilter] = useState<"ALL" | "DINE_IN" | "ONLINE_PAYMENT" | "PICKUP" | "WHATSAPP">("ALL");
+  // pagination state
+  const [page, setPage] = useState(1);
+  const pageSize = 12; // number of orders per page
+  // debounce timer reference
+  const searchRef = useRef<NodeJS.Timeout | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const orders = (cachedOrders || []) as Order[];
@@ -114,14 +119,16 @@ export default function OrdersPage() {
     .reduce((sum, o) => sum + o.total, 0);
 
   // Filters Handler
-  const filteredOrders = orders.filter((o) => {
-    const matchesSearch =
-      o.customerName.toLowerCase().includes(search.toLowerCase()) ||
-      o.orderNumber.toLowerCase().includes(search.toLowerCase());
-    const matchesStatus = statusFilter === "ALL" || o.status === statusFilter;
-    const matchesMode = modeFilter === "ALL" || o.mode === modeFilter;
-    return matchesSearch && matchesStatus && matchesMode;
-  });
+  // Memoized filtered list – recomputed only when dependencies change
+  const filteredOrders = useMemo(() => {
+    const lower = search.toLowerCase();
+    return orders.filter((o) => {
+      const matchesSearch = o.customerName.toLowerCase().includes(lower) || o.orderNumber.toLowerCase().includes(lower);
+      const matchesStatus = statusFilter === "ALL" || o.status === statusFilter;
+      const matchesMode = modeFilter === "ALL" || o.mode === modeFilter;
+      return matchesSearch && matchesStatus && matchesMode;
+    });
+  }, [orders, search, statusFilter, modeFilter]);
 
   if (loading) {
     return (
@@ -221,7 +228,11 @@ export default function OrdersPage() {
             type="text"
             placeholder="Search order number or guest..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              const val = e.target.value;
+              if (searchRef.current) clearTimeout(searchRef.current);
+              searchRef.current = setTimeout(() => setSearch(val), 300);
+            }}
             className="w-full pl-10 pr-4 py-2 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-sm placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--color-primary-500)]/50 transition-colors"
           />
         </div>
@@ -258,6 +269,28 @@ export default function OrdersPage() {
         </select>
       </div>
 
+      {/* Pagination controls */}
+      <div className="flex items-center justify-between mb-4">
+        <span className="text-sm text-[var(--text-muted)]">
+          Showing {Math.min(page * pageSize, filteredOrders.length)} of {filteredOrders.length} orders
+        </span>
+        <div className="flex gap-2">
+          <button
+            disabled={page === 1}
+            onClick={() => setPage((p) => Math.max(p - 1, 1))}
+            className="px-3 py-1 rounded disabled:opacity-50 bg-[var(--bg)] border border-[var(--border)]"
+          >
+            Prev
+          </button>
+          <button
+            disabled={page * pageSize >= filteredOrders.length}
+            onClick={() => setPage((p) => p + 1)}
+            className="px-3 py-1 rounded disabled:opacity-50 bg-[var(--bg)] border border-[var(--border)]"
+          >
+            Next
+          </button>
+        </div>
+      </div>
       {/* Orders Feed Layout */}
       <motion.div layout className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         <AnimatePresence mode="popLayout">
@@ -272,7 +305,7 @@ export default function OrdersPage() {
               <p className="text-[var(--text-muted)] mt-1">Guest orders matching your criteria will appear here.</p>
             </motion.div>
           ) : (
-            filteredOrders.map((order) => (
+            filteredOrders.slice((page - 1) * pageSize, page * pageSize).map((order) => (
               <motion.div
                 layout
                 key={order.id}

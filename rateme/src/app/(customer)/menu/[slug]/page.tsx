@@ -1,15 +1,41 @@
 "use client";
 
 import { motion, AnimatePresence } from "framer-motion";
-import { Search, Star, Leaf, ShoppingCart, Plus, Minus, X, Phone, Clock, MapPin, Share2, Moon, Sun, AlertCircle, User, FileText, CheckCircle2, ExternalLink } from "lucide-react";
-import { useState, useRef, useEffect } from "react";
-import Link from "next/link";
+import {
+  Star,
+  Sun,
+  Moon,
+  Share2,
+  Search,
+  Leaf,
+  Minus,
+  Plus,
+  MapPin,
+  Clock,
+  Phone,
+  ShoppingCart,
+  X,
+  User,
+  FileText,
+  CheckCircle2,
+  ExternalLink,
+  AlertCircle
+} from "lucide-react";
+import { useState, useEffect, useRef, Suspense } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import { cn, formatCurrency } from "@/lib/utils";
 import { getPublicMenu, placeOrder } from "@/app/actions/dashboard";
-import { Suspense } from "react";
+import Link from "next/link";
 
-
+// Minimalist vector line sketches for fallbacks
+function PlateIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="5" strokeDasharray="2 2" />
+    </svg>
+  );
+}
 
 interface MenuItem {
   id: string;
@@ -17,7 +43,7 @@ interface MenuItem {
   description: string;
   price: number;
   discountPrice?: number;
-  emoji: string;
+  image?: string;
   tags: string[];
   availability: "AVAILABLE" | "OUT_OF_STOCK" | "COMING_SOON";
   featured: boolean;
@@ -26,11 +52,8 @@ interface MenuItem {
 interface MenuCategory {
   id: string;
   name: string;
-  emoji: string;
   items: MenuItem[];
 }
-
-
 
 interface RestaurantInfo {
   name: string;
@@ -47,6 +70,18 @@ interface CartItem {
   menuItem: MenuItem;
   quantity: number;
 }
+
+const revealAnimation = {
+  hidden: { opacity: 0, y: 10 },
+  visible: { 
+    opacity: 1, 
+    y: 0, 
+    transition: { 
+      duration: 0.4, 
+      ease: [0.16, 1, 0.3, 1] as [number, number, number, number]
+    } 
+  },
+};
 
 function MenuPageContent() {
   const params = useParams();
@@ -73,7 +108,7 @@ function MenuPageContent() {
     customerName: "",
     customerPhone: "",
     notes: "",
-    mode: table ? "DINE_IN" : "DINE_IN" as string,  // Default DINE_IN; user can switch to PICKUP when no table
+    mode: "DINE_IN" as string,
   });
   const [orderLoading, setOrderLoading] = useState(false);
   const [orderConfirmation, setOrderConfirmation] = useState<{
@@ -104,7 +139,6 @@ function MenuPageContent() {
 
   useEffect(() => {
     if (slug) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       loadMenu();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -138,26 +172,44 @@ function MenuPageContent() {
   const removeFromCart = (itemId: string) => {
     setCart((prev) => {
       const existing = prev.find((c) => c.menuItem.id === itemId);
-      if (existing && existing.quantity > 1) {
-        return prev.map((c) => c.menuItem.id === itemId ? { ...c, quantity: c.quantity - 1 } : c);
+      if (!existing) return prev;
+      if (existing.quantity === 1) {
+        return prev.filter((c) => c.menuItem.id !== itemId);
       }
-      return prev.filter((c) => c.menuItem.id !== itemId);
+      return prev.map((c) => c.menuItem.id === itemId ? { ...c, quantity: c.quantity - 1 } : c);
     });
   };
 
-  const getCartQuantity = (itemId: string) => cart.find((c) => c.menuItem.id === itemId)?.quantity || 0;
-
-  const cartTotal = cart.reduce((sum, c) => sum + (c.menuItem.discountPrice || c.menuItem.price) * c.quantity, 0);
-  const cartCount = cart.reduce((sum, c) => sum + c.quantity, 0);
-
-  const scrollToCategory = (categoryId: string) => {
-    setActiveCategory(categoryId);
-    categoryRefs.current[categoryId]?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const getCartQuantity = (itemId: string) => {
+    return cart.find((c) => c.menuItem.id === itemId)?.quantity || 0;
   };
+
+  const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+  const cartTotal = cart.reduce((sum, item) => {
+    const price = item.menuItem.discountPrice || item.menuItem.price;
+    return sum + price * item.quantity;
+  }, 0);
 
   const toggleTheme = () => {
     setDarkMode(!darkMode);
-    document.documentElement.setAttribute("data-theme", darkMode ? "light" : "dark");
+    document.documentElement.classList.toggle("dark");
+  };
+
+  const scrollToCategory = (id: string) => {
+    setActiveCategory(id);
+    const element = categoryRefs.current[id];
+    if (element) {
+      const offset = 140; // Height of sticky headers
+      const bodyRect = document.body.getBoundingClientRect().top;
+      const elementRect = element.getBoundingClientRect().top;
+      const elementPosition = elementRect - bodyRect;
+      const offsetPosition = elementPosition - offset;
+
+      window.scrollTo({
+        top: offsetPosition,
+        behavior: "smooth"
+      });
+    }
   };
 
   const handleProceedToOrder = () => {
@@ -185,7 +237,7 @@ function MenuPageContent() {
         customerName: orderFormData.customerName.trim() || "Guest",
         tableNumber: table,
         items: itemsPayload,
-        mode: orderFormData.mode as "DINE_IN" | "WHATSAPP" | "ONLINE_PAYMENT" | "PICKUP",
+        mode: (table ? "DINE_IN" : orderFormData.mode) as "DINE_IN" | "TAKEAWAY" | "DELIVERY" | "PICKUP",
         notes: orderFormData.notes.trim() || undefined,
       });
 
@@ -197,7 +249,7 @@ function MenuPageContent() {
 
         const total = cartTotal * 1.05;
         setOrderConfirmation({
-          orderNumber: res.order.orderNumber,
+          orderNumber: res.order.order_number,
           total,
         });
         setCart([]);
@@ -215,31 +267,28 @@ function MenuPageContent() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[var(--bg)] p-6 space-y-6 animate-pulse max-w-lg mx-auto">
-        <div className="flex gap-4 items-center">
-          <div className="w-16 h-16 bg-[var(--bg-overlay)] rounded-2xl" />
-          <div className="space-y-2 flex-1">
-            <div className="h-6 w-32 bg-[var(--bg-overlay)] rounded-lg" />
-            <div className="h-4 w-48 bg-[var(--bg-overlay)] rounded-lg" />
-          </div>
+      <div className="min-h-screen bg-[#FBFBFA] p-6 space-y-6 animate-pulse max-w-lg mx-auto flex flex-col justify-center">
+        <div className="flex gap-4 items-center justify-center">
+          <div className="w-16 h-16 bg-[#EAEAEA] rounded-[6px]" />
         </div>
-        <div className="h-10 w-full bg-[var(--bg-overlay)] rounded-xl" />
-        <div className="h-[300px] w-full bg-[var(--bg-raised)] border border-[var(--border)] rounded-2xl" />
+        <div className="h-6 w-32 bg-[#EAEAEA] rounded-md mx-auto" />
+        <div className="h-10 w-full bg-[#EAEAEA] rounded-md" />
+        <div className="h-[300px] w-full bg-white border border-[#EAEAEA] rounded-[6px]" />
       </div>
     );
   }
 
   if (error || !restaurant) {
     return (
-      <div className="rounded-2xl border border-[var(--color-error)]/20 bg-[var(--color-error)]/5 p-6 text-center space-y-4 max-w-md mx-auto mt-12">
-        <div className="w-12 h-12 rounded-full bg-[var(--color-error)]/10 flex items-center justify-center mx-auto text-[var(--color-error)]">
+      <div className="rounded-[8px] border border-[#9F2F2D]/20 bg-[#FDEBEC] p-6 text-center space-y-4 max-w-md mx-auto mt-12">
+        <div className="w-12 h-12 rounded-full bg-[#9F2F2D]/10 flex items-center justify-center mx-auto text-[#9F2F2D]">
           <AlertCircle className="w-6 h-6" />
         </div>
-        <h3 className="text-lg font-semibold">Restaurant Menu Unavailable</h3>
-        <p className="text-sm text-[var(--text-muted)]">{error || "Could not find the specified restaurant menu."}</p>
+        <h3 className="text-base font-bold text-[#111111]">Restaurant Menu Unavailable</h3>
+        <p className="text-xs text-[#787774]">{error || "Could not find the specified restaurant menu."}</p>
         <button
           onClick={() => window.location.reload()}
-          className="px-4 py-2 bg-[var(--color-error)] text-white text-xs font-semibold rounded-xl"
+          className="px-4 py-2 bg-[#111111] text-white text-xs font-semibold rounded-[4px]"
         >
           Retry
         </button>
@@ -250,46 +299,46 @@ function MenuPageContent() {
   // Order confirmation view
   if (orderConfirmation) {
     return (
-      <div className="min-h-screen bg-[var(--bg)] flex items-center justify-center p-4">
+      <div className="min-h-screen bg-[#FBFBFA] flex items-center justify-center p-4">
         <motion.div
-          initial={{ opacity: 0, scale: 0.9 }}
+          initial={{ opacity: 0, scale: 0.98 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="max-w-sm w-full rounded-2xl border border-[var(--border)] bg-[var(--bg-raised)] p-8 text-center space-y-5"
+          className="max-w-sm w-full rounded-lg border border-[#EAEAEA] bg-white p-8 text-center space-y-5"
         >
-          <div className="w-16 h-16 rounded-full bg-[var(--color-success)]/10 flex items-center justify-center mx-auto">
-            <CheckCircle2 className="w-8 h-8 text-[var(--color-success)]" />
+          <div className="w-16 h-16 rounded-full bg-[#EDF3EC] flex items-center justify-center mx-auto">
+            <CheckCircle2 className="w-8 h-8 text-[#346538]" />
           </div>
           <div>
-            <h2 className="text-xl font-bold mb-1" style={{ fontFamily: "var(--font-display)" }}>
-              Order Placed! 🎉
+            <h2 className="text-xl font-bold mb-1 text-[#111111]" style={{ fontFamily: "var(--font-display)" }}>
+              Order Placed
             </h2>
-            <p className="text-sm text-[var(--text-muted)]">
+            <p className="text-xs text-[#787774]">
               Your food is being prepared at {restaurant.name}
             </p>
           </div>
 
-          <div className="rounded-xl bg-[var(--bg-overlay)] p-4 space-y-2">
-            <div className="flex justify-between text-sm">
-              <span className="text-[var(--text-muted)]">Order Number</span>
-              <span className="font-bold font-mono">{orderConfirmation.orderNumber}</span>
+          <div className="rounded-md bg-[#FBFBFA] border border-[#EAEAEA] p-4 space-y-2 font-mono text-xs text-[#787774]">
+            <div className="flex justify-between">
+              <span>Order Number</span>
+              <span className="font-bold text-[#111111]">{orderConfirmation.orderNumber}</span>
             </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-[var(--text-muted)]">Total</span>
-              <span className="font-bold">{formatCurrency(orderConfirmation.total)}</span>
+            <div className="flex justify-between">
+              <span>Total</span>
+              <span className="font-bold text-[#111111]">{formatCurrency(orderConfirmation.total)}</span>
             </div>
             {table && (
-              <div className="flex justify-between text-sm">
-                <span className="text-[var(--text-muted)]">Table</span>
-                <span className="font-bold">Table {table}</span>
+              <div className="flex justify-between">
+                <span>Table</span>
+                <span className="font-bold text-[#111111]">{table}</span>
               </div>
             )}
           </div>
 
           <Link
             href={`/order/${orderConfirmation.orderNumber}?phone=${encodeURIComponent(orderFormData.customerPhone.trim())}`}
-            className="w-full py-3 rounded-xl text-sm font-semibold text-white gradient-primary shadow-[var(--shadow-glow-sm)] flex items-center justify-center gap-2"
+            className="w-full py-3 rounded-[6px] text-xs font-bold text-white bg-[#111111] hover:bg-[#333333] flex items-center justify-center gap-2 cursor-pointer"
           >
-            <ExternalLink className="w-4 h-4" />
+            <ExternalLink className="w-3.5 h-3.5" />
             Track Your Order
           </Link>
 
@@ -298,7 +347,7 @@ function MenuPageContent() {
               setOrderConfirmation(null);
               setCartOpen(false);
             }}
-            className="w-full py-3 rounded-xl text-sm font-medium border border-[var(--border)] hover:bg-[var(--bg-overlay)] transition-colors"
+            className="w-full py-3 rounded-[6px] text-xs font-semibold border border-[#EAEAEA] hover:bg-[#F7F6F3] bg-white text-[#111111] transition-colors cursor-pointer"
           >
             Back to Menu
           </button>
@@ -308,49 +357,59 @@ function MenuPageContent() {
   }
 
   return (
-    <div className="min-h-screen bg-[var(--bg)] pb-24">
+    <div className="min-h-screen bg-[#FBFBFA] pb-24 text-[#111111]">
       {/* Table Indicator */}
       {table && (
-        <div className="bg-[var(--color-primary-500)]/10 border-b border-[var(--color-primary-500)]/20 px-4 py-2 text-center">
-          <span className="text-xs font-semibold text-[var(--color-primary-400)]">
-            📍 You&apos;re at Table {table}
+        <div className="bg-[#EDF3EC] border-b border-[#346538]/20 px-4 py-2 text-center">
+          <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#346538]">
+            Table {table}
           </span>
         </div>
       )}
 
       {/* Header */}
-      <div className="sticky top-0 z-30 bg-[var(--bg)]/80 backdrop-blur-xl border-b border-[var(--border)]">
+      <div className="sticky top-0 z-30 bg-[#FBFBFA]/90 backdrop-blur-md border-b border-[#EAEAEA]">
         {/* Restaurant Info */}
-        <div className="px-4 py-4">
-          <div className="flex items-center justify-between mb-3">
+        <div className="px-4 py-4 max-w-lg mx-auto">
+          <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl gradient-primary flex items-center justify-center text-2xl shadow-[var(--shadow-glow-sm)]">
-                {restaurant.logo && restaurant.logo.startsWith("http") ? (
-                  <img src={restaurant.logo} alt="" className="w-full h-full rounded-2xl object-cover" />
+              {/* Business profile logo container supporting base64 (data:) and HTTP URLs */}
+              <div className="w-12 h-12 rounded-[6px] border border-[#EAEAEA] bg-white flex items-center justify-center overflow-hidden shrink-0">
+                {restaurant.logo && (restaurant.logo.startsWith("http") || restaurant.logo.startsWith("data:")) ? (
+                  <img src={restaurant.logo} alt={restaurant.name} className="w-full h-full object-cover" />
                 ) : (
-                  restaurant.logo || "🌶️"
+                  <span className="text-sm font-bold text-[#111111] font-mono">
+                    {restaurant.name.substring(0, 2).toUpperCase()}
+                  </span>
                 )}
               </div>
               <div>
-                <h1 className="text-lg font-bold" style={{ fontFamily: "var(--font-display)" }}>
+                <h1 className="text-md font-bold text-[#111111]" style={{ fontFamily: "var(--font-display)" }}>
                   {restaurant.name}
                 </h1>
-                <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
-                  <span className="flex items-center gap-1">
-                    <Star className="w-3 h-3 fill-[var(--color-star)] text-[var(--color-star)]" />
+                <div className="flex items-center gap-2 text-[10px] text-[#787774] font-mono">
+                  <span className="flex items-center gap-0.5">
+                    <Star className="w-3 h-3 fill-[#956400] text-[#956400]" />
                     {restaurant.rating}
                   </span>
-                  <span>•</span>
+                  <span>&bull;</span>
                   <span>{restaurant.reviews} reviews</span>
                 </div>
               </div>
             </div>
-            <div className="flex items-center gap-2">
-              <button onClick={toggleTheme} className="p-2 rounded-xl hover:bg-[var(--bg-overlay)] transition-colors">
-                {darkMode ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+            <div className="flex items-center gap-1.5">
+              <button 
+                onClick={toggleTheme} 
+                className="p-2 rounded-[6px] border border-[#EAEAEA] hover:bg-[#F7F6F3] bg-white text-[#111111] transition-colors"
+                aria-label="Toggle theme"
+              >
+                {darkMode ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
               </button>
-              <button className="p-2 rounded-xl hover:bg-[var(--bg-overlay)] transition-colors">
-                <Share2 className="w-4 h-4" />
+              <button 
+                className="p-2 rounded-[6px] border border-[#EAEAEA] hover:bg-[#F7F6F3] bg-white text-[#111111] transition-colors"
+                aria-label="Share page"
+              >
+                <Share2 className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
@@ -358,45 +417,45 @@ function MenuPageContent() {
           {/* Search + Veg Toggle */}
           <div className="flex gap-2">
             <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-muted)]" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#787774]" />
               <input
                 type="text"
-                placeholder="Search dishes..."
+                placeholder="Search menu..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[var(--bg-raised)] border border-[var(--border)] text-sm placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--color-primary-500)]/50"
+                className="w-full pl-9 pr-4 py-2 rounded-[6px] bg-white border border-[#EAEAEA] text-xs placeholder:text-[#787774] focus:outline-none focus:border-[#111111] font-sans"
               />
             </div>
             <button
               onClick={() => setVegOnly(!vegOnly)}
               className={cn(
-                "px-3 py-2.5 rounded-xl text-sm font-medium border transition-all flex items-center gap-1.5 shrink-0",
+                "px-3 py-2 rounded-[6px] text-xs font-semibold border transition-all flex items-center gap-1 shrink-0 font-mono",
                 vegOnly
-                  ? "border-green-500/50 bg-green-500/10 text-green-400"
-                  : "border-[var(--border)] text-[var(--text-muted)]"
+                  ? "border-[#346538]/50 bg-[#EDF3EC] text-[#346538]"
+                  : "border-[#EAEAEA] bg-white text-[#787774]"
               )}
             >
-              <Leaf className="w-4 h-4" />
-              Veg
+              <Leaf className="w-3.5 h-3.5" />
+              VEG
             </button>
           </div>
         </div>
 
         {/* Category Tabs */}
-        <div className="px-4 overflow-x-auto scrollbar-none">
+        <div className="px-4 overflow-x-auto scrollbar-none max-w-lg mx-auto">
           <div className="flex gap-2 pb-3">
             {menuCategories.map((cat) => (
               <button
                 key={cat.id}
                 onClick={() => scrollToCategory(cat.id)}
                 className={cn(
-                  "px-4 py-2 rounded-full text-xs font-medium whitespace-nowrap transition-all",
+                  "px-3.5 py-1.5 rounded-[6px] text-xs font-semibold whitespace-nowrap transition-all font-mono",
                   activeCategory === cat.id
-                    ? "gradient-primary text-white shadow-[var(--shadow-glow-sm)]"
-                    : "bg-[var(--bg-raised)] border border-[var(--border)] text-[var(--text-secondary)] hover:border-[var(--color-primary-500)]/30"
+                    ? "bg-[#111111] text-white"
+                    : "bg-white border border-[#EAEAEA] text-[#787774] hover:border-[#111111]/30"
                 )}
               >
-                {cat.emoji || "🍛"} {cat.name}
+                {cat.name}
               </button>
             ))}
           </div>
@@ -404,7 +463,7 @@ function MenuPageContent() {
       </div>
 
       {/* Menu Content */}
-      <div className="px-4 py-4 space-y-8">
+      <div className="px-4 py-6 space-y-8 max-w-lg mx-auto">
         {menuCategories.map((category) => {
           const filteredItems = category.items.filter((item) => {
             const matchesSearch = !searchQuery ||
@@ -417,11 +476,10 @@ function MenuPageContent() {
           if (filteredItems.length === 0) return null;
 
           return (
-            <div key={category.id} ref={(el) => { categoryRefs.current[category.id] = el; }}>
-              <h2 className="text-lg font-bold mb-4 flex items-center gap-2" style={{ fontFamily: "var(--font-display)" }}>
-                <span>{category.emoji || "🍛"}</span>
-                {category.name}
-                <span className="text-xs text-[var(--text-muted)] font-normal">({filteredItems.length})</span>
+            <div key={category.id} ref={(el) => { categoryRefs.current[category.id] = el; }} className="space-y-4">
+              <h2 className="text-sm font-bold font-mono uppercase tracking-wider text-[#111111] border-b border-[#EAEAEA] pb-2 flex items-center gap-2">
+                <span>{category.name}</span>
+                <span className="text-[10px] text-[#787774] font-normal font-mono">({filteredItems.length})</span>
               </h2>
 
               <div className="space-y-3">
@@ -433,100 +491,93 @@ function MenuPageContent() {
                   return (
                     <motion.div
                       key={item.id}
-                      initial={{ opacity: 0, y: 10 }}
-                      whileInView={{ opacity: 1, y: 0 }}
+                      variants={revealAnimation}
+                      initial="hidden"
+                      whileInView="visible"
                       viewport={{ once: true }}
                       className={cn(
-                        "rounded-2xl border border-[var(--border)] bg-[var(--bg-raised)] p-4 transition-all",
+                        "rounded-lg border border-[#EAEAEA] bg-white p-4 transition-all",
                         isUnavailable && "opacity-60"
                       )}
                     >
-                      <div className="flex gap-3">
-                        {/* Image */}
-                        <div className="w-20 h-20 rounded-xl bg-[var(--bg-overlay)] flex items-center justify-center text-3xl shrink-0 relative">
-                          {item.emoji || "🍛"}
+                      <div className="flex gap-4">
+                        {/* Image / Fallback (No Emojis) */}
+                        <div className="w-20 h-20 rounded-[6px] border border-[#EAEAEA] bg-[#FBFBFA] flex items-center justify-center shrink-0 relative overflow-hidden">
+                          {item.image ? (
+                            <img src={item.image} alt={item.name} className="w-full h-full object-cover" />
+                          ) : (
+                            <PlateIcon className="w-8 h-8 text-[#787774]/20" />
+                          )}
                           {item.featured && (
-                            <div className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-[var(--color-star)] flex items-center justify-center">
-                              <Star className="w-3 h-3 text-white fill-white" />
+                            <div className="absolute top-1 left-1 px-1 py-0.5 rounded-[4px] bg-[#FBF3DB] border border-[#956400]/30 text-[8px] font-mono font-bold text-[#956400]">
+                              FEATURED
                             </div>
                           )}
                         </div>
 
                         {/* Details */}
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <div className="flex items-center gap-1.5 mb-0.5">
-                                {isVeg ? (
-                                  <span className="w-4 h-4 border-2 border-green-500 rounded-sm flex items-center justify-center">
-                                    <span className="w-2 h-2 rounded-full bg-green-500" />
-                                  </span>
-                                ) : (
-                                  <span className="w-4 h-4 border-2 border-red-500 rounded-sm flex items-center justify-center">
-                                    <span className="w-2 h-2 rounded-full bg-red-500" />
-                                  </span>
-                                )}
-                                <span className="text-sm font-semibold">{item.name}</span>
-                              </div>
-                              <p className="text-xs text-[var(--text-muted)] line-clamp-2 mb-2">
-                                {item.description}
-                              </p>
+                        <div className="flex-1 min-w-0 flex flex-col justify-between">
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-1.5">
+                              {isVeg ? (
+                                <span className="w-3.5 h-3.5 border border-[#346538]/60 bg-[#EDF3EC] rounded-sm flex items-center justify-center shrink-0">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-[#346538]" />
+                                </span>
+                              ) : (
+                                <span className="w-3.5 h-3.5 border border-[#9F2F2D]/60 bg-[#FDEBEC] rounded-sm flex items-center justify-center shrink-0">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-[#9F2F2D]" />
+                                </span>
+                              )}
+                              <span className="text-xs font-bold text-[#111111] truncate">{item.name}</span>
                             </div>
+                            <p className="text-[11px] text-[#787774] leading-relaxed line-clamp-2">
+                              {item.description}
+                            </p>
                           </div>
 
-                          {/* Tags */}
-                          {item.tags.filter((t) => t.toLowerCase() !== "veg" && t.toLowerCase() !== "non-veg").length > 0 && (
-                            <div className="flex flex-wrap gap-1 mb-2">
-                              {item.tags
-                                .filter((t) => t.toLowerCase() !== "veg" && t.toLowerCase() !== "non-veg")
-                                .map((tag) => (
-                                  <span key={tag} className="px-2 py-0.5 rounded-full bg-[var(--bg-overlay)] text-[10px] text-[var(--text-muted)] capitalize">
-                                    {tag}
-                                  </span>
-                                ))}
-                            </div>
-                          )}
-
-                          {/* Price & Cart */}
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-baseline gap-2">
-                              <span className="text-base font-bold">
+                          {/* Price & Cart Actions */}
+                          <div className="flex items-center justify-between pt-2">
+                            <div className="flex items-baseline gap-1.5 font-mono text-xs">
+                              <span className="font-bold text-[#111111]">
                                 {formatCurrency(item.discountPrice || item.price)}
                               </span>
                               {item.discountPrice && (
-                                <span className="text-xs text-[var(--text-muted)] line-through">
+                                <span className="text-[10px] text-[#787774] line-through">
                                   {formatCurrency(item.price)}
-                                </span>
-                              )}
-                              {item.discountPrice && (
-                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold text-[var(--color-success)] bg-[var(--color-success)]/10">
-                                  {Math.round((1 - item.discountPrice / item.price) * 100)}% OFF
                                 </span>
                               )}
                             </div>
 
                             {isUnavailable ? (
                               <span className={cn(
-                                "px-3 py-1.5 rounded-xl text-xs font-medium",
-                                item.availability === "OUT_OF_STOCK" ? "text-[var(--color-error)]" : "text-[var(--color-warning)]"
+                                "text-[10px] font-bold font-mono uppercase tracking-wider",
+                                item.availability === "OUT_OF_STOCK" ? "text-[#9F2F2D]" : "text-[#956400]"
                               )}>
                                 {item.availability === "OUT_OF_STOCK" ? "Out of Stock" : "Coming Soon"}
                               </span>
                             ) : qty === 0 ? (
                               <button
                                 onClick={() => addToCart(item)}
-                                className="px-4 py-1.5 rounded-xl text-xs font-semibold border border-[var(--color-primary-500)]/50 text-[var(--color-primary-400)] hover:bg-[var(--color-primary-500)]/10 transition-all"
+                                className="px-3.5 py-1.5 rounded-[4px] text-[10px] font-bold font-mono border border-[#EAEAEA] hover:border-[#111111] bg-white text-[#111111] cursor-pointer"
                               >
                                 ADD
                               </button>
                             ) : (
-                              <div className="flex items-center gap-2 rounded-xl gradient-primary px-1 py-0.5">
-                               <button onClick={() => removeFromCart(item.id)} className="w-7 h-7 flex items-center justify-center text-white rounded-lg hover:bg-white/10">
-                                  <Minus className="w-3.5 h-3.5" />
+                              <div className="flex items-center gap-1.5 border border-[#EAEAEA] bg-[#FBFBFA] rounded-[4px] p-0.5">
+                                <button 
+                                  onClick={() => removeFromCart(item.id)} 
+                                  className="w-6 h-6 flex items-center justify-center text-[#111111] hover:bg-[#EAEAEA] rounded-[2px]"
+                                  aria-label="Decrease quantity"
+                                >
+                                  <Minus className="w-3 h-3" />
                                 </button>
-                                <span className="text-sm font-bold text-white w-5 text-center">{qty}</span>
-                                <button onClick={() => addToCart(item)} className="w-7 h-7 flex items-center justify-center text-white rounded-lg hover:bg-white/10">
-                                  <Plus className="w-3.5 h-3.5" />
+                                <span className="text-[11px] font-mono font-bold text-[#111111] w-4 text-center">{qty}</span>
+                                <button 
+                                  onClick={() => addToCart(item)} 
+                                  className="w-6 h-6 flex items-center justify-center text-[#111111] hover:bg-[#EAEAEA] rounded-[2px]"
+                                  aria-label="Increase quantity"
+                                >
+                                  <Plus className="w-3 h-3" />
                                 </button>
                               </div>
                             )}
@@ -543,34 +594,34 @@ function MenuPageContent() {
       </div>
 
       {/* Restaurant Footer Info */}
-      <div className="px-4 py-6 space-y-3">
-        <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-raised)] p-4 space-y-3">
+      <div className="px-4 py-6 space-y-3 max-w-lg mx-auto">
+        <div className="rounded-lg border border-[#EAEAEA] bg-white p-4 space-y-3 font-mono text-[11px] text-[#787774]">
           {restaurant.address && (
-            <div className="flex items-center gap-3">
-              <MapPin className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
-              <span className="text-sm text-[var(--text-secondary)]">{restaurant.address}</span>
+            <div className="flex items-center gap-2">
+              <MapPin className="w-3.5 h-3.5 text-[#787774] shrink-0" />
+              <span>{restaurant.address}</span>
             </div>
           )}
           {restaurant.hours && (
-            <div className="flex items-center gap-3">
-              <Clock className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
-              <span className="text-sm text-[var(--text-secondary)]">{restaurant.hours}</span>
+            <div className="flex items-center gap-2">
+              <Clock className="w-3.5 h-3.5 text-[#787774] shrink-0" />
+              <span>{restaurant.hours}</span>
             </div>
           )}
           {restaurant.phone && (
-            <div className="flex items-center gap-3">
-              <Phone className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
-              <a href={`tel:${restaurant.phone}`} className="text-sm text-[var(--color-primary-400)]">{restaurant.phone}</a>
+            <div className="flex items-center gap-2">
+              <Phone className="w-3.5 h-3.5 text-[#787774] shrink-0" />
+              <a href={`tel:${restaurant.phone}`} className="text-[#1F6C9F] hover:underline">{restaurant.phone}</a>
             </div>
           )}
         </div>
-        <div className="text-center text-xs text-[var(--text-muted)] py-4">
+        <div className="text-center text-[10px] font-mono text-[#787774] py-4">
           Powered by{" "}
-          <Link href="/" className="font-semibold text-[var(--color-primary-500)]">Rateme</Link>
+          <Link href="/" className="font-bold text-[#111111] hover:underline">Rateme</Link>
         </div>
       </div>
 
-      {/* Floating Cart Button */}
+      {/* Floating Cart Button (No primary gradients or heavy shadows) */}
       <AnimatePresence>
         {cartCount > 0 && (
           <motion.div
@@ -581,20 +632,20 @@ function MenuPageContent() {
           >
             <button
               onClick={() => setCartOpen(true)}
-              className="w-full max-w-lg mx-auto flex items-center justify-between px-6 py-4 rounded-2xl gradient-primary text-white shadow-[var(--shadow-glow-lg)] hover:shadow-[var(--shadow-glow-lg)] transition-all"
+              className="w-full max-w-lg mx-auto flex items-center justify-between px-5 py-3.5 rounded-[6px] bg-[#111111] text-white hover:bg-[#333333] transition-all border border-[#111111] cursor-pointer"
             >
               <div className="flex items-center gap-3">
                 <div className="relative">
-                  <ShoppingCart className="w-5 h-5" />
-                  <span className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-white text-[var(--color-primary-700)] text-xs font-bold flex items-center justify-center">
+                  <ShoppingCart className="w-4 h-4" />
+                  <span className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-white text-[#111111] text-[9px] font-bold flex items-center justify-center font-mono">
                     {cartCount}
                   </span>
                 </div>
-                <span className="font-semibold">
+                <span className="text-xs font-semibold font-mono uppercase tracking-wider">
                   {cartCount} {cartCount === 1 ? "item" : "items"} added
                 </span>
               </div>
-              <span className="text-lg font-bold">{formatCurrency(cartTotal)}</span>
+              <span className="text-sm font-bold font-mono">{formatCurrency(cartTotal)}</span>
             </button>
           </motion.div>
         )}
@@ -608,95 +659,111 @@ function MenuPageContent() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="fixed inset-0 bg-black/50 z-50"
+              className="fixed inset-0 bg-black/40 z-50 backdrop-blur-sm"
               onClick={() => { setCartOpen(false); setShowOrderForm(false); }}
             />
             <motion.div
               initial={{ y: "100%" }}
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
-              transition={{ type: "spring", damping: 25, stiffness: 300 }}
-              className="fixed bottom-0 left-0 right-0 z-50 max-h-[85vh] bg-[var(--bg-raised)] rounded-t-3xl border-t border-[var(--border)] overflow-y-auto"
+              transition={{ type: "spring", damping: 28, stiffness: 320 }}
+              className="fixed bottom-0 left-0 right-0 z-50 max-h-[85vh] bg-white rounded-t-xl border-t border-[#EAEAEA] overflow-y-auto"
             >
-              <div className="p-4">
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-lg font-bold" style={{ fontFamily: "var(--font-display)" }}>
-                    {showOrderForm ? "Confirm Your Order" : "Your Order"}
+              <div className="p-5 max-w-lg mx-auto">
+                <div className="flex items-center justify-between mb-4 border-b border-[#EAEAEA] pb-3">
+                  <h3 className="text-sm font-bold font-mono uppercase tracking-wider text-[#111111]">
+                    {showOrderForm ? "Confirm Order" : "Your Cart"}
                   </h3>
-                  <button onClick={() => { setCartOpen(false); setShowOrderForm(false); }} className="p-2 rounded-xl hover:bg-[var(--bg-overlay)]">
-                    <X className="w-5 h-5" />
+                  <button 
+                    onClick={() => { setCartOpen(false); setShowOrderForm(false); }} 
+                    className="p-1 rounded-[4px] border border-[#EAEAEA] hover:bg-[#F7F6F3]"
+                    aria-label="Close cart"
+                  >
+                    <X className="w-4 h-4" />
                   </button>
                 </div>
 
                 {/* Cart Items */}
-                <div className="space-y-3 mb-4">
+                <div className="space-y-2 mb-4">
                   {cart.map((cartItem) => (
-                    <div key={cartItem.menuItem.id} className="flex items-center justify-between p-3 rounded-xl bg-[var(--bg-overlay)]">
+                    <div key={cartItem.menuItem.id} className="flex items-center justify-between p-3 rounded-lg border border-[#EAEAEA] bg-[#FBFBFA]">
                       <div className="flex items-center gap-3">
-                        <span className="text-xl">{cartItem.menuItem.emoji || "🍛"}</span>
+                        <div className="w-8 h-8 rounded-[4px] border border-[#EAEAEA] bg-white flex items-center justify-center overflow-hidden shrink-0">
+                          {cartItem.menuItem.image ? (
+                            <img src={cartItem.menuItem.image} alt="" className="w-full h-full object-cover" />
+                          ) : (
+                            <PlateIcon className="w-4 h-4 text-[#787774]/30" />
+                          )}
+                        </div>
                         <div>
-                          <div className="text-sm font-semibold">{cartItem.menuItem.name}</div>
-                          <div className="text-xs text-[var(--text-muted)]">
+                          <div className="text-xs font-bold text-[#111111]">{cartItem.menuItem.name}</div>
+                          <div className="text-[10px] font-mono text-[#787774]">
                             {formatCurrency(cartItem.menuItem.discountPrice || cartItem.menuItem.price)}
                           </div>
                         </div>
                       </div>
                       {!showOrderForm ? (
-                        <div className="flex items-center gap-2">
-                          <button onClick={() => removeFromCart(cartItem.menuItem.id)} className="w-7 h-7 rounded-lg border border-[var(--border)] flex items-center justify-center">
-                            <Minus className="w-3.5 h-3.5" />
+                        <div className="flex items-center gap-1.5 border border-[#EAEAEA] bg-white rounded-[4px] p-0.5">
+                          <button 
+                            onClick={() => removeFromCart(cartItem.menuItem.id)} 
+                            className="w-6 h-6 flex items-center justify-center text-[#111111] hover:bg-[#F7F6F3] rounded-[2px]"
+                            aria-label="Decrease quantity"
+                          >
+                            <Minus className="w-3 h-3" />
                           </button>
-                          <span className="text-sm font-bold w-5 text-center">{cartItem.quantity}</span>
-                          <button onClick={() => addToCart(cartItem.menuItem)} className="w-7 h-7 rounded-lg border border-[var(--border)] flex items-center justify-center">
-                            <Plus className="w-3.5 h-3.5" />
+                          <span className="text-[10px] font-mono font-bold text-[#111111] w-4 text-center">{cartItem.quantity}</span>
+                          <button 
+                            onClick={() => addToCart(cartItem.menuItem)} 
+                            className="w-6 h-6 flex items-center justify-center text-[#111111] hover:bg-[#F7F6F3] rounded-[2px]"
+                            aria-label="Increase quantity"
+                          >
+                            <Plus className="w-3 h-3" />
                           </button>
                         </div>
                       ) : (
-                        <span className="text-sm font-bold">x{cartItem.quantity}</span>
+                        <span className="text-xs font-bold font-mono text-[#111111]">x{cartItem.quantity}</span>
                       )}
                     </div>
                   ))}
                 </div>
 
-                {/* Total */}
-                <div className="border-t border-[var(--border)] pt-4 mb-4">
-                  <div className="flex justify-between text-sm mb-1">
-                    <span className="text-[var(--text-secondary)]">Subtotal</span>
-                    <span className="font-semibold">{formatCurrency(cartTotal)}</span>
+                {/* Total Calc */}
+                <div className="border-t border-[#EAEAEA] pt-4 mb-4 font-mono text-xs text-[#787774] space-y-1.5">
+                  <div className="flex justify-between">
+                    <span>Subtotal</span>
+                    <span className="font-semibold text-[#111111]">{formatCurrency(cartTotal)}</span>
                   </div>
-                  <div className="flex justify-between text-sm mb-1">
-                    <span className="text-[var(--text-secondary)]">GST (5%)</span>
-                    <span className="font-semibold">{formatCurrency(cartTotal * 0.05)}</span>
+                  <div className="flex justify-between">
+                    <span>GST (5%)</span>
+                    <span className="font-semibold text-[#111111]">{formatCurrency(cartTotal * 0.05)}</span>
                   </div>
-                  <div className="flex justify-between text-base font-bold mt-3 pt-3 border-t border-[var(--border)]">
+                  <div className="flex justify-between text-sm font-bold mt-2 pt-2 border-t border-[#EAEAEA] text-[#111111]">
                     <span>Total</span>
                     <span>{formatCurrency(cartTotal * 1.05)}</span>
                   </div>
                 </div>
 
-                {/* Order Form or Cart Actions */}
+                {/* Forms */}
                 <AnimatePresence mode="wait">
                   {showOrderForm ? (
                     <motion.div
                       key="order-form"
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: "auto" }}
-                      exit={{ opacity: 0, height: 0 }}
-                      className="space-y-4 mb-4"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      className="space-y-4"
                     >
-                      {/* Table / Mode indicator */}
                       {table && (
-                        <div className="rounded-xl bg-[var(--color-primary-500)]/10 border border-[var(--color-primary-500)]/20 p-3 text-center">
-                          <span className="text-xs font-semibold text-[var(--color-primary-400)]">
-                            📍 Dine-in at Table {table}
+                        <div className="rounded-lg bg-[#EDF3EC] border border-[#346538]/20 p-3 text-center">
+                          <span className="text-[10px] font-mono font-bold text-[#346538]">
+                            DINE-IN AT TABLE {table}
                           </span>
                         </div>
                       )}
 
-                      {/* Order Mode */}
                       {!table && (
                         <div>
-                          <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">Order Type</label>
+                          <label className="block text-[10px] font-bold font-mono text-[#111111] uppercase tracking-wider mb-1.5">Order Type</label>
                           <div className="flex gap-2">
                             {[
                               { value: "DINE_IN", label: "Dine In" },
@@ -707,10 +774,10 @@ function MenuPageContent() {
                                 type="button"
                                 onClick={() => setOrderFormData((prev) => ({ ...prev, mode: mode.value }))}
                                 className={cn(
-                                  "flex-1 py-2.5 rounded-xl text-xs font-semibold border transition-all",
+                                  "flex-1 py-2 rounded-[6px] text-xs font-semibold border transition-all font-mono",
                                   orderFormData.mode === mode.value
-                                    ? "bg-[var(--color-primary-500)]/10 border-[var(--color-primary-500)] text-[var(--color-primary-400)]"
-                                    : "border-[var(--border)] text-[var(--text-secondary)]"
+                                    ? "bg-[#111111] text-white border-[#111111]"
+                                    : "border-[#EAEAEA] bg-white text-[#787774]"
                                 )}
                               >
                                 {mode.label}
@@ -722,23 +789,23 @@ function MenuPageContent() {
 
                       {/* Customer Name */}
                       <div>
-                        <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
-                          <User className="w-3 h-3 inline mr-1" />
-                          Your Name
+                        <label className="block text-[10px] font-bold font-mono text-[#111111] uppercase tracking-wider mb-1.5">
+                          <User className="w-3.5 h-3.5 inline mr-1" />
+                          Name
                         </label>
                         <input
                           type="text"
                           value={orderFormData.customerName}
                           onChange={(e) => setOrderFormData((prev) => ({ ...prev, customerName: e.target.value }))}
                           placeholder="e.g. Raj"
-                          className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-sm placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--color-primary-500)]/50"
+                          className="w-full px-3.5 py-2 rounded-[6px] bg-[#FBFBFA] border border-[#EAEAEA] text-xs placeholder:text-[#787774] focus:outline-none focus:border-[#111111]"
                         />
                       </div>
 
                       {/* Phone */}
                       <div>
-                        <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
-                          <Phone className="w-3 h-3 inline mr-1" />
+                        <label className="block text-[10px] font-bold font-mono text-[#111111] uppercase tracking-wider mb-1.5">
+                          <Phone className="w-3.5 h-3.5 inline mr-1" />
                           Phone Number *
                         </label>
                         <input
@@ -747,38 +814,38 @@ function MenuPageContent() {
                           value={orderFormData.customerPhone}
                           onChange={(e) => setOrderFormData((prev) => ({ ...prev, customerPhone: e.target.value }))}
                           placeholder="+91 98765 43210"
-                          className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-sm placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--color-primary-500)]/50"
+                          className="w-full px-3.5 py-2 rounded-[6px] bg-[#FBFBFA] border border-[#EAEAEA] text-xs placeholder:text-[#787774] focus:outline-none focus:border-[#111111]"
                         />
                       </div>
 
                       {/* Notes */}
                       <div>
-                        <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
-                          <FileText className="w-3 h-3 inline mr-1" />
-                          Special Instructions (optional)
+                        <label className="block text-[10px] font-bold font-mono text-[#111111] uppercase tracking-wider mb-1.5">
+                          <FileText className="w-3.5 h-3.5 inline mr-1" />
+                          Instructions (optional)
                         </label>
                         <input
                           type="text"
                           value={orderFormData.notes}
                           onChange={(e) => setOrderFormData((prev) => ({ ...prev, notes: e.target.value }))}
                           placeholder="e.g. Less spicy, extra cheese"
-                          className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-sm placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--color-primary-500)]/50"
+                          className="w-full px-3.5 py-2 rounded-[6px] bg-[#FBFBFA] border border-[#EAEAEA] text-xs placeholder:text-[#787774] focus:outline-none focus:border-[#111111]"
                         />
                       </div>
 
                       {/* Action buttons */}
-                      <div className="space-y-3">
+                      <div className="space-y-2 pt-2">
                         <button
                           onClick={handlePlaceOrder}
                           disabled={orderLoading}
-                          className="w-full py-3.5 rounded-xl text-sm font-semibold text-white gradient-primary shadow-[var(--shadow-glow-sm)] hover:shadow-[var(--shadow-glow-md)] transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+                          className="w-full py-3 rounded-[6px] text-xs font-bold text-white bg-[#111111] hover:bg-[#333333] transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                         >
-                          <ShoppingCart className="w-4 h-4" />
+                          <ShoppingCart className="w-3.5 h-3.5" />
                           {orderLoading ? "Placing Order..." : `Place Order \u2022 ${formatCurrency(cartTotal * 1.05)}`}
                         </button>
                         <button
                           onClick={() => setShowOrderForm(false)}
-                          className="w-full py-3 rounded-xl text-sm font-medium border border-[var(--border)] hover:bg-[var(--bg-overlay)] transition-colors"
+                          className="w-full py-2.5 rounded-[6px] text-xs font-semibold border border-[#EAEAEA] hover:bg-[#F7F6F3] bg-white text-[#111111] transition-colors cursor-pointer"
                         >
                           Back to Cart
                         </button>
@@ -788,14 +855,10 @@ function MenuPageContent() {
                     <motion.div key="cart-actions" className="space-y-3">
                       <button
                         onClick={handleProceedToOrder}
-                        className="w-full py-3.5 rounded-xl text-sm font-semibold text-white gradient-primary shadow-[var(--shadow-glow-sm)] hover:shadow-[var(--shadow-glow-md)] transition-all flex items-center justify-center gap-2 cursor-pointer"
+                        className="w-full py-3 rounded-[6px] text-xs font-bold text-white bg-[#111111] hover:bg-[#333333] transition-all flex items-center justify-center gap-2 cursor-pointer"
                       >
-                        <ShoppingCart className="w-4 h-4" />
+                        <ShoppingCart className="w-3.5 h-3.5" />
                         Proceed to Order &bull; {formatCurrency(cartTotal * 1.05)}
-                      </button>
-                      <button className="w-full py-3.5 rounded-xl text-sm font-semibold border border-green-500/50 text-green-400 hover:bg-green-500/10 transition-all flex items-center justify-center gap-2">
-                        <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z" /></svg>
-                        Order via WhatsApp
                       </button>
                     </motion.div>
                   )}
@@ -812,13 +875,13 @@ function MenuPageContent() {
 export default function PublicMenuPage() {
   return (
     <Suspense fallback={
-      <div className="min-h-screen bg-[var(--bg)] p-6 space-y-6 animate-pulse max-w-lg mx-auto flex flex-col justify-center">
+      <div className="min-h-screen bg-[#FBFBFA] p-6 space-y-6 animate-pulse max-w-lg mx-auto flex flex-col justify-center">
         <div className="flex gap-4 items-center justify-center">
-          <div className="w-16 h-16 bg-[var(--bg-overlay)] rounded-2xl" />
+          <div className="w-16 h-16 bg-[#EAEAEA] rounded-[6px]" />
         </div>
-        <div className="h-6 w-32 bg-[var(--bg-overlay)] rounded-lg mx-auto" />
-        <div className="h-10 w-full bg-[var(--bg-overlay)] rounded-xl" />
-        <div className="h-[300px] w-full bg-[var(--bg-raised)] border border-[var(--border)] rounded-2xl" />
+        <div className="h-6 w-32 bg-[#EAEAEA] rounded-md mx-auto" />
+        <div className="h-10 w-full bg-[#EAEAEA] rounded-md" />
+        <div className="h-[300px] w-full bg-white border border-[#EAEAEA] rounded-[6px]" />
       </div>
     }>
       <MenuPageContent />

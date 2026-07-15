@@ -1,7 +1,7 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
-import { getUserBranch, getOverviewData, getReviews, getOrders, getMenuData, getFeedback } from "@/app/actions/dashboard";
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
+import { getUserBranch, getOverviewData, getReviews, getOrders, getMenuData, getFeedback, syncGoogleReviews } from "@/app/actions/dashboard";
 
 export interface DashboardContextType {
   branchId: string;
@@ -76,10 +76,33 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
   const [menuLoading, setMenuLoading] = useState(false);
   const [feedbackLoading, setFeedbackLoading] = useState(false);
 
+  // Refs to avoid stale closures and prevent infinite loops by stabilizing function identities
+  const overviewDataRef = useRef<any>(null);
+  const overviewLoadingRef = useRef(false);
+  const reviewsRef = useRef<any[] | null>(null);
+  const reviewsLoadingRef = useRef(false);
+  const ordersRef = useRef<any[] | null>(null);
+  const ordersLoadingRef = useRef(false);
+  const menuDataRef = useRef<any | null>(null);
+  const menuLoadingRef = useRef(false);
+  const feedbackRef = useRef<any[] | null>(null);
+  const feedbackLoadingRef = useRef(false);
+
+  useEffect(() => { overviewDataRef.current = overviewData; }, [overviewData]);
+  useEffect(() => { overviewLoadingRef.current = overviewLoading; }, [overviewLoading]);
+  useEffect(() => { reviewsRef.current = reviews; }, [reviews]);
+  useEffect(() => { reviewsLoadingRef.current = reviewsLoading; }, [reviewsLoading]);
+  useEffect(() => { ordersRef.current = orders; }, [orders]);
+  useEffect(() => { ordersLoadingRef.current = ordersLoading; }, [ordersLoading]);
+  useEffect(() => { menuDataRef.current = menuData; }, [menuData]);
+  useEffect(() => { menuLoadingRef.current = menuLoading; }, [menuLoading]);
+  useEffect(() => { feedbackRef.current = feedback; }, [feedback]);
+  useEffect(() => { feedbackLoadingRef.current = feedbackLoading; }, [feedbackLoading]);
+
   const fetchOverview = useCallback(async (force = false) => {
     if (!branchId) return;
-    if (overviewLoading) return;
-    if (overviewData && !force) {
+    if (overviewLoadingRef.current) return;
+    if (overviewDataRef.current && !force) {
       getOverviewData(branchId).then((res) => {
         if (res.success) {
           setOverviewData(res.data);
@@ -110,12 +133,12 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setOverviewLoading(false);
     }
-  }, [branchId, overviewData, overviewLoading]);
+  }, [branchId]);
 
   const fetchReviews = useCallback(async (force = false) => {
     if (!branchId) return;
-    if (reviewsLoading) return;
-    if (reviews && !force) {
+    if (reviewsLoadingRef.current) return;
+    if (reviewsRef.current && !force) {
       getReviews(branchId).then((res) => {
         if (res.success) {
           setReviews(res.data);
@@ -136,12 +159,12 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setReviewsLoading(false);
     }
-  }, [branchId, reviews, reviewsLoading]);
+  }, [branchId]);
 
   const fetchOrders = useCallback(async (force = false) => {
     if (!branchId) return;
-    if (ordersLoading) return;
-    if (orders && !force) {
+    if (ordersLoadingRef.current) return;
+    if (ordersRef.current && !force) {
       getOrders(branchId).then((res) => {
         if (res.success) {
           setOrders(res.data);
@@ -164,12 +187,12 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setOrdersLoading(false);
     }
-  }, [branchId, orders, ordersLoading]);
+  }, [branchId]);
 
   const fetchMenu = useCallback(async (force = false) => {
     if (!branchId) return;
-    if (menuLoading) return;
-    if (menuData && !force) {
+    if (menuLoadingRef.current) return;
+    if (menuDataRef.current && !force) {
       getMenuData(branchId).then((res) => {
         if (res.success) {
           setMenuData(res.data);
@@ -188,12 +211,12 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setMenuLoading(false);
     }
-  }, [branchId, menuData, menuLoading]);
+  }, [branchId]);
 
   const fetchFeedback = useCallback(async (force = false) => {
     if (!branchId) return;
-    if (feedbackLoading) return;
-    if (feedback && !force) {
+    if (feedbackLoadingRef.current) return;
+    if (feedbackRef.current && !force) {
       getFeedback(branchId).then((res) => {
         if (res.success) {
           setFeedback(res.data);
@@ -212,7 +235,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setFeedbackLoading(false);
     }
-  }, [branchId, feedback, feedbackLoading]);
+  }, [branchId]);
 
   const fetchDetails = useCallback(async () => {
     try {
@@ -256,6 +279,14 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
           getOrders(bId).then(res => res.success && setOrders(res.data)).catch(err => console.error("Prefetch orders error:", err));
           getMenuData(bId).then(res => res.success && setMenuData(res.data)).catch(err => console.error("Prefetch menu error:", err));
           getFeedback(bId).then(res => res.success && setFeedback(res.data)).catch(err => console.error("Prefetch feedback error:", err));
+          
+          // Trigger background Google Reviews sync checks asynchronously without blocking page load
+          syncGoogleReviews(bId).then((res) => {
+            if (res.success && res.count > 0) {
+              // Refresh reviews state if new Google reviews were imported
+              getReviews(bId).then(reviewsRes => reviewsRes.success && setReviews(reviewsRes.data)).catch(err => console.error("Update reviews list after auto-sync error:", err));
+            }
+          }).catch(err => console.error("Client auto-sync check error:", err));
         }
       } else {
         setError(branchRes.error || "Failed to resolve user branch details.");

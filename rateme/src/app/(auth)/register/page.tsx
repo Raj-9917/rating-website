@@ -102,7 +102,7 @@ export default function RegisterPage() {
         }
       }
 
-      // Sync user to Prisma database if Supabase registration succeeded
+      // Sync user to the application database if Supabase registration succeeded
       if (sessionData?.user) {
         try {
           await syncUserToDatabase({

@@ -1,6 +1,6 @@
 {
   "schema": "graphify_ontology_citations_v1",
-  "graph_signature": "71b2aa2a42fe397cd865720e6d225c7afc1b0afc99b9c0325505a4da5fe81f37",
+  "graph_signature": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "nodes": {
     "20260620195458_init_migration_analytics_events": {
       "count": 5,

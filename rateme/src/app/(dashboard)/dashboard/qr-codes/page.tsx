@@ -140,8 +140,7 @@ export default function QRCodesPage() {
     try {
       setSubmitting(true);
       setError(null);
-      const origin =
-        process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || window.location.origin;
+      const origin = window.location.origin;
       const targetUrl = buildQRTargetUrl(origin, qrType, businessSlug, tableName);
       const label =
         qrType === "TABLE"

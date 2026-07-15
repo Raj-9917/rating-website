@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { motion } from "framer-motion";
 import {
   ScanLine,
@@ -36,7 +36,28 @@ import {
   Bar,
 } from "recharts";
 import { cn, formatCurrency } from "@/lib/utils";
-import { getOverviewData } from "@/app/actions/dashboard";
+import { useDashboard } from "@/app/(dashboard)/dashboard-context";
+
+// Recharts Custom Tooltip — inlined to avoid IDE resolution issues
+function CustomTooltip({ active, payload, label }: { active?: boolean; payload?: Array<{ name: string; value: number; color: string; dataKey: string }>; label?: string }) {
+  if (!active || !payload || payload.length === 0) return null;
+  return (
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-raised)] px-3.5 py-2.5 shadow-xl" style={{ backdropFilter: "blur(12px)" }}>
+      <p className="text-[11px] font-semibold text-[var(--text-muted)] mb-1.5">{label}</p>
+      <div className="space-y-1">
+        {payload.map((entry) => (
+          <div key={entry.dataKey} className="flex items-center gap-2 text-xs">
+            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: entry.color }} />
+            <span className="text-[var(--text-secondary)] capitalize">{entry.name}</span>
+            <span className="font-bold text-[var(--text-primary)] ml-auto">
+              {entry.dataKey === "revenue" ? formatCurrency(entry.value) : entry.value.toLocaleString("en-IN")}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 // Animation Variants
 const fadeInUp = {
@@ -49,79 +70,102 @@ const staggerContainer = {
   visible: { opacity: 1, transition: { staggerChildren: 0.03 } },
 };
 
-
-
-
-
-// Custom Tooltip
-function CustomTooltip({ active, payload, label }: { active?: boolean; payload?: Array<{ value: number; name: string; color: string }>; label?: string }) {
-  if (!active || !payload) return null;
-  return (
-    <div className="glass rounded-xl p-3 shadow-lg border border-[var(--border)]">
-      <p className="text-xs font-medium text-[var(--text-muted)] mb-1">{label}</p>
-      {payload.map((entry, i) => (
-        <p key={i} className="text-sm font-semibold" style={{ color: entry.color }}>
-          {entry.name}: {entry.name === "revenue" ? formatCurrency(entry.value) : entry.value}
-        </p>
-      ))}
-    </div>
-  );
-}
-
-import { useDashboard } from "@/app/(dashboard)/dashboard-context";
-
-interface OverviewData {
-  stats: {
-    totalScans: string;
-    totalReviews: string;
-    avgRating: string;
-    menuViews: string;
-    activeOrders: string;
-    thisMonthRevenue: number;
-  };
-  recentReviews: Array<{
-    id: string;
-    name: string;
-    avatar: string;
-    rating: number;
-    text: string;
-    time: string;
-  }>;
-  recentOrders: Array<{
-    id: string;
-    items: number;
-    total: number;
-    status: string;
-    time: string;
-  }>;
-  scanTrends: Array<{
-    name: string;
-    scans: number;
-    reviews: number;
-  }>;
-  revenueTrends: Array<{
-    name: string;
-    revenue: number;
-  }>;
-}
+// Helper to parse number strings
+const parseNumberString = (str: string | undefined | null): number => {
+  if (!str) return 0;
+  const clean = str.replace(/[^0-9.]/g, "");
+  const num = parseFloat(clean);
+  return isNaN(num) ? 0 : num;
+};
 
 export default function OverviewPage() {
-  const { branchId, userName, businessName, loading: contextLoading, overviewData, overviewLoading, fetchOverview } = useDashboard();
-  const [mounted, setMounted] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    overviewData,
+    overviewLoading,
+    fetchOverview,
+    userName,
+    businessName,
+    loading: contextLoading,
+    branchId,
+    error: contextError,
+  } = useDashboard();
 
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setMounted(true);
-  }, []);
+  // pagination state for recent reviews
+  const [reviewPage, setReviewPage] = useState(1);
+  const reviewPageSize = 5;
 
+  // Trigger data fetch when branchId becomes available
   useEffect(() => {
     if (contextLoading || !branchId) return;
     fetchOverview();
   }, [branchId, contextLoading, fetchOverview]);
 
-  const loading = overviewLoading && !overviewData;
-  const dashboardData = overviewData;
+  // Memoized stats
+  const stats = useMemo(() => [
+    {
+      title: "Total QR Scans",
+      value: overviewData?.stats?.totalScans || "0",
+      change: parseNumberString(overviewData?.stats?.totalScans) > 0 ? "+18.2%" : "",
+      trend: "up",
+      icon: ScanLine,
+      color: "var(--color-primary-500)",
+      bgColor: "var(--color-primary-500)",
+    },
+    {
+      title: "Total Reviews",
+      value: overviewData?.stats?.totalReviews || "0",
+      change: parseNumberString(overviewData?.stats?.totalReviews) > 0 ? "+12.5%" : "",
+      trend: "up",
+      icon: Star,
+      color: "var(--color-star)",
+      bgColor: "var(--color-star)",
+    },
+    {
+      title: "Avg. Rating",
+      value: overviewData?.stats?.avgRating || "0.0",
+      change: parseNumberString(overviewData?.stats?.avgRating) > 0 ? "+0.3" : "",
+      trend: "up",
+      icon: TrendingUp,
+      color: "var(--color-success)",
+      bgColor: "var(--color-success)",
+    },
+    {
+      title: "Menu Views",
+      value: overviewData?.stats?.menuViews || "0",
+      change: parseNumberString(overviewData?.stats?.menuViews) > 0 ? "+24.1%" : "",
+      trend: "up",
+      icon: Eye,
+      color: "var(--color-accent-500)",
+      bgColor: "var(--color-accent-500)",
+    },
+    {
+      title: "Active Orders",
+      value: overviewData?.stats?.activeOrders || "0",
+      change: parseNumberString(overviewData?.stats?.activeOrders) > 0 ? "+8" : "",
+      trend: "up",
+      icon: ShoppingCart,
+      color: "var(--color-info)",
+      bgColor: "var(--color-info)",
+    },
+    {
+      title: "This Month Revenue",
+      value: formatCurrency(overviewData?.stats?.thisMonthRevenue || 0),
+      change: (overviewData?.stats?.thisMonthRevenue || 0) > 0 ? "+31%" : "",
+      trend: "up",
+      icon: TrendingUp,
+      color: "var(--color-rose-500)",
+      bgColor: "var(--color-rose-500)",
+    },
+  ], [overviewData]);
+
+  const quickActions = [
+    { name: "Add Menu Item", icon: UtensilsCrossed, href: "/dashboard/menu", color: "var(--color-accent-500)" },
+    { name: "Generate QR", icon: ScanLine, href: "/dashboard/qr-codes", color: "var(--color-primary-500)" },
+    { name: "View Analytics", icon: BarChart3, href: "/dashboard/analytics", color: "var(--color-info)" },
+    { name: "AI Insights", icon: Sparkles, href: "/dashboard/ai-insights", color: "var(--color-rose-500)" },
+  ];
+
+  const loading = (overviewLoading || contextLoading) && !overviewData;
 
   if (loading) {
     return (
@@ -136,14 +180,14 @@ export default function OverviewPage() {
     );
   }
 
-  if (error) {
+  if (contextError) {
     return (
       <div className="rounded-2xl border border-[var(--color-error)]/20 bg-[var(--color-error)]/5 p-6 text-center space-y-4 max-w-md mx-auto mt-12">
         <div className="w-12 h-12 rounded-full bg-[var(--color-error)]/10 flex items-center justify-center mx-auto text-[var(--color-error)]">
           <AlertCircle className="w-6 h-6" />
         </div>
         <h3 className="text-lg font-semibold">Failed to Load Dashboard</h3>
-        <p className="text-sm text-[var(--text-muted)]">{error}</p>
+        <p className="text-sm text-[var(--text-muted)]">{contextError}</p>
         <button 
           onClick={() => window.location.reload()}
           className="px-4 py-2 bg-[var(--color-error)] text-white text-xs font-semibold rounded-xl"
@@ -153,77 +197,6 @@ export default function OverviewPage() {
       </div>
     );
   }
-
-  const parseNumberString = (str: string | undefined | null): number => {
-    if (!str) return 0;
-    const clean = str.replace(/[^0-9.]/g, "");
-    const num = parseFloat(clean);
-    return isNaN(num) ? 0 : num;
-  };
-
-  const stats = [
-    {
-      title: "Total QR Scans",
-      value: dashboardData?.stats?.totalScans || "0",
-      change: parseNumberString(dashboardData?.stats?.totalScans) > 0 ? "+18.2%" : "",
-      trend: "up",
-      icon: ScanLine,
-      color: "var(--color-primary-500)",
-      bgColor: "var(--color-primary-500)",
-    },
-    {
-      title: "Total Reviews",
-      value: dashboardData?.stats?.totalReviews || "0",
-      change: parseNumberString(dashboardData?.stats?.totalReviews) > 0 ? "+12.5%" : "",
-      trend: "up",
-      icon: Star,
-      color: "var(--color-star)",
-      bgColor: "var(--color-star)",
-    },
-    {
-      title: "Avg. Rating",
-      value: dashboardData?.stats?.avgRating || "0.0",
-      change: parseNumberString(dashboardData?.stats?.avgRating) > 0 ? "+0.3" : "",
-      trend: "up",
-      icon: TrendingUp,
-      color: "var(--color-success)",
-      bgColor: "var(--color-success)",
-    },
-    {
-      title: "Menu Views",
-      value: dashboardData?.stats?.menuViews || "0",
-      change: parseNumberString(dashboardData?.stats?.menuViews) > 0 ? "+24.1%" : "",
-      trend: "up",
-      icon: Eye,
-      color: "var(--color-accent-500)",
-      bgColor: "var(--color-accent-500)",
-    },
-    {
-      title: "Active Orders",
-      value: dashboardData?.stats?.activeOrders || "0",
-      change: parseNumberString(dashboardData?.stats?.activeOrders) > 0 ? "+8" : "",
-      trend: "up",
-      icon: ShoppingCart,
-      color: "var(--color-info)",
-      bgColor: "var(--color-info)",
-    },
-    {
-      title: "This Month Revenue",
-      value: formatCurrency(dashboardData?.stats?.thisMonthRevenue || 0),
-      change: (dashboardData?.stats?.thisMonthRevenue || 0) > 0 ? "+31%" : "",
-      trend: "up",
-      icon: TrendingUp,
-      color: "var(--color-rose-500)",
-      bgColor: "var(--color-rose-500)",
-    },
-  ];
-
-  const quickActions = [
-    { name: "Add Menu Item", icon: UtensilsCrossed, href: "/dashboard/menu", color: "var(--color-accent-500)" },
-    { name: "Generate QR", icon: ScanLine, href: "/dashboard/qr-codes", color: "var(--color-primary-500)" },
-    { name: "View Analytics", icon: BarChart3, href: "/dashboard/analytics", color: "var(--color-info)" },
-    { name: "AI Insights", icon: Sparkles, href: "/dashboard/ai-insights", color: "var(--color-rose-500)" },
-  ];
 
   return (
     <motion.div
@@ -236,10 +209,10 @@ export default function OverviewPage() {
       <motion.div variants={fadeInUp} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold" style={{ fontFamily: "var(--font-display)" }}>
-            Good evening, {userName} 👋
+            Good evening, {userName || "Guest"} 👋
           </h1>
           <p className="text-[var(--text-secondary)] mt-1">
-            Here&apos;s what&apos;s happening at {businessName} today.
+            Here&apos;s what&apos;s happening at {businessName || "Your Business"} today.
           </p>
         </div>
         <div className="flex gap-3">
@@ -316,9 +289,9 @@ export default function OverviewPage() {
               </span>
             </div>
           </div>
-          {mounted ? (
+          {overviewData ? (
             <ResponsiveContainer width="100%" height={240}>
-              <AreaChart data={dashboardData?.scanTrends || []}>
+              <AreaChart data={overviewData?.scanTrends || []}>
                 <defs>
                   <linearGradient id="scanGradient" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stopColor="#6366F1" stopOpacity={0.04} />
@@ -355,16 +328,16 @@ export default function OverviewPage() {
             </div>
             <div className="text-right">
               <div className="text-lg font-bold text-[var(--text-primary)]" style={{ fontFamily: "var(--font-display)" }}>
-                {formatCurrency(dashboardData?.stats?.thisMonthRevenue || 0)}
+                {formatCurrency(overviewData?.stats?.thisMonthRevenue || 0)}
               </div>
-              {(dashboardData?.stats?.thisMonthRevenue || 0) > 0 && (
+              {(overviewData?.stats?.thisMonthRevenue || 0) > 0 && (
                 <span className="text-[10px] text-[var(--color-success)] font-bold">+31% from last month</span>
               )}
             </div>
           </div>
-          {mounted ? (
+          {overviewData ? (
             <ResponsiveContainer width="100%" height={240}>
-              <BarChart data={dashboardData?.revenueTrends || []}>
+              <BarChart data={overviewData?.revenueTrends || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
                 <XAxis dataKey="name" tick={{ fill: "var(--text-muted)", fontSize: 11 }} axisLine={false} tickLine={false} />
                 <YAxis tick={{ fill: "var(--text-muted)", fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={(v) => `₹${v / 1000}K`} />
@@ -393,33 +366,59 @@ export default function OverviewPage() {
             </Link>
           </div>
           <div className="space-y-4">
-            {(dashboardData?.recentReviews || []).map((review: { id: string; name: string; avatar: string; rating: number; text: string; time: string }) => (
-              <div key={review.id} className="flex gap-3 p-3 rounded-xl hover:bg-[var(--bg-overlay)] transition-colors">
-                <div className="w-9 h-9 rounded-lg gradient-primary flex items-center justify-center text-white text-xs font-bold shrink-0">
-                  {review.avatar}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold">{review.name}</span>
-                    <span className="text-xs text-[var(--text-muted)]">{review.time}</span>
+            {/* Pagination for recent reviews */}
+            {(() => {
+              const pageSize = 5;
+              const reviews = overviewData?.recentReviews || [];
+              const paginated = reviews.slice((reviewPage - 1) * pageSize, reviewPage * pageSize);
+              return (
+                <>
+                  {paginated.map((review: { id: string; name: string; avatar: string; rating: number; text: string; time: string }) => (
+                    <div key={review.id} className="flex gap-3 p-3 rounded-xl hover:bg-[var(--bg-overlay)] transition-colors">
+                      <div className="w-9 h-9 rounded-lg gradient-primary flex items-center justify-center text-white text-xs font-bold shrink-0">
+                        {review.avatar}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-semibold">{review.name}</span>
+                          <span className="text-xs text-[var(--text-muted)]">{review.time}</span>
+                        </div>
+                        <div className="flex gap-0.5 my-1">
+                          {Array.from({ length: 5 }).map((_, i) => (
+                            <Star
+                              key={i}
+                              className={cn(
+                                "w-3 h-3",
+                                i < review.rating
+                                  ? "fill-[var(--color-star)] text-[var(--color-star)]"
+                                  : "text-[var(--border)]"
+                              )}
+                            />
+                          ))}
+                        </div>
+                        <p className="text-xs text-[var(--text-secondary)] truncate">{review.text}</p>
+                      </div>
+                    </div>
+                  ))}
+                  {/* Pagination controls */}
+                  <div className="flex justify-between items-center mt-4 text-sm text-[var(--text-muted)]">
+                    <span>Showing {Math.min(reviewPage * pageSize, reviews.length)} of {reviews.length} reviews</span>
+                    <div className="flex gap-2">
+                      <button
+                        disabled={reviewPage === 1}
+                        onClick={() => setReviewPage(p => Math.max(p - 1, 1))}
+                        className="px-3 py-1 rounded disabled:opacity-50 bg-[var(--bg)] border border-[var(--border)]"
+                      >Prev</button>
+                      <button
+                        disabled={reviewPage * pageSize >= reviews.length}
+                        onClick={() => setReviewPage(p => p + 1)}
+                        className="px-3 py-1 rounded disabled:opacity-50 bg-[var(--bg)] border border-[var(--border)]"
+                      >Next</button>
+                    </div>
                   </div>
-                  <div className="flex gap-0.5 my-1">
-                    {Array.from({ length: 5 }).map((_, i) => (
-                      <Star
-                        key={i}
-                        className={cn(
-                          "w-3 h-3",
-                          i < review.rating
-                            ? "fill-[var(--color-star)] text-[var(--color-star)]"
-                            : "text-[var(--border)]"
-                        )}
-                      />
-                    ))}
-                  </div>
-                  <p className="text-xs text-[var(--text-secondary)] truncate">{review.text}</p>
-                </div>
-              </div>
-            ))}
+                </>
+              );
+            })()}
           </div>
         </motion.div>
 
@@ -460,7 +459,7 @@ export default function OverviewPage() {
               </Link>
             </div>
             <div className="space-y-3">
-              {(dashboardData?.recentOrders || []).map((order: { id: string; items: number; total: number; status: string; time: string }) => (
+              {(overviewData?.recentOrders || []).map((order: { id: string; items: number; total: number; status: string; time: string }) => (
                 <div key={order.id} className="flex items-center justify-between p-2.5 rounded-lg hover:bg-[var(--bg-overlay)] transition-colors">
                   <div>
                     <div className="text-sm font-semibold">{order.id}</div>

@@ -40,7 +40,10 @@ import {
   getStaffData,
   updateStaffPermissions,
   getLoyaltyData,
-  adjustCustomerPoints
+  adjustCustomerPoints,
+  updateBusinessIntegrations,
+  updateBusinessBillingPlan,
+  syncGoogleReviews
 } from "@/app/actions/dashboard";
 
 const fadeInUp = {
@@ -156,6 +159,90 @@ export default function SettingsPage() {
   const [selectedCust, setSelectedCust] = useState<CustomerLoyalty | null>(null);
   const [pointsChangeVal, setPointsChangeVal] = useState("");
 
+  // Workspace settings & integrations state
+  const [businessSettings, setBusinessSettings] = useState<any>({
+    integrations: {
+      google: { connected: true, placeId: "", syncFrequency: "1h" },
+      whatsapp: { connected: false, phoneNumber: "", apiKey: "" },
+      razorpay: { connected: false, keyId: "", keySecret: "" }
+    },
+    billing: {
+      plan: "ENTERPRISE",
+      renewsAt: "2026-07-10T00:00:00.000Z",
+      paymentMethod: "Visa **** 4242"
+    }
+  });
+
+  // Integrations form states
+  const [googlePlaceId, setGooglePlaceId] = useState("");
+  const [googleSyncFreq, setGoogleSyncFreq] = useState("1h");
+  const [whatsappPhone, setWhatsappPhone] = useState("");
+  const [whatsappKey, setWhatsappKey] = useState("");
+  const [razorpayKeyId, setRazorpayKeyId] = useState("");
+  const [razorpaySecret, setRazorpaySecret] = useState("");
+
+  const handleUpdateIntegrations = async (type: "google" | "whatsapp" | "razorpay", data: any) => {
+    const targetBusinessId = dbBusinessId || businessId;
+    if (!targetBusinessId) return;
+    
+    try {
+      setLoading(true);
+      const res = await updateBusinessIntegrations(targetBusinessId, {
+        [type]: data
+      });
+      
+      if (res.success) {
+        setBusinessSettings(res.data);
+        
+        let extraMsg = "";
+        if (type === "google" && data.connected && data.placeId && branchId) {
+          try {
+            const syncRes = await syncGoogleReviews(branchId);
+            if (syncRes.success) {
+              extraMsg = ` Successfully synced ${syncRes.count} reviews from Google Maps.`;
+            } else {
+              extraMsg = ` (Auto-sync warning: ${syncRes.error})`;
+            }
+          } catch (syncErr: any) {
+            console.error("Auto-sync failed on settings save:", syncErr);
+          }
+        }
+        
+        setStatus({ 
+          type: "success", 
+          message: `${type.charAt(0).toUpperCase() + type.slice(1)} integration settings updated successfully!${extraMsg}` 
+        });
+      } else {
+        setStatus({ type: "error", message: res.error || `Failed to update ${type} integrations.` });
+      }
+    } catch (err: unknown) {
+      setStatus({ type: "error", message: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleChoosePlan = async (planName: string) => {
+    const targetBusinessId = dbBusinessId || businessId;
+    if (!targetBusinessId) return;
+    
+    try {
+      setLoading(true);
+      const res = await updateBusinessBillingPlan(targetBusinessId, planName);
+      
+      if (res.success) {
+        setBusinessSettings(res.data);
+        setStatus({ type: "success", message: `Workspace plan updated to ${planName} successfully!` });
+      } else {
+        setStatus({ type: "error", message: res.error || "Failed to update subscription plan." });
+      }
+    } catch (err: unknown) {
+      setStatus({ type: "error", message: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // Load Profile/Business basic settings
   useEffect(() => {
     if (contextLoading) return;
@@ -186,6 +273,32 @@ export default function SettingsPage() {
             phone: busRes.data.phone || "",
             email: busRes.data.email || "",
           });
+
+          if (busRes.data.settings) {
+            const settingsObj = busRes.data.settings as any;
+            const mergedSettings = {
+              integrations: {
+                google: { connected: true, placeId: "", syncFrequency: "1h", ...(settingsObj?.integrations?.google || {}) },
+                whatsapp: { connected: false, phoneNumber: "", apiKey: "", ...(settingsObj?.integrations?.whatsapp || {}) },
+                razorpay: { connected: false, keyId: "", keySecret: "", ...(settingsObj?.integrations?.razorpay || {}) }
+              },
+              billing: {
+                renewsAt: "2026-07-10T00:00:00.000Z",
+                paymentMethod: "Visa **** 4242",
+                ...(settingsObj?.billing || {}),
+                plan: "ENTERPRISE"
+              }
+            };
+            setBusinessSettings(mergedSettings);
+            
+            // Populate integration inputs
+            setGooglePlaceId(mergedSettings.integrations.google.placeId || "");
+            setGoogleSyncFreq(mergedSettings.integrations.google.syncFrequency || "1h");
+            setWhatsappPhone(mergedSettings.integrations.whatsapp.phoneNumber || "");
+            setWhatsappKey(mergedSettings.integrations.whatsapp.apiKey || "");
+            setRazorpayKeyId(mergedSettings.integrations.razorpay.keyId || "");
+            setRazorpaySecret(mergedSettings.integrations.razorpay.keySecret || "");
+          }
         }
 
         const supabase = createClient();
@@ -250,7 +363,15 @@ export default function SettingsPage() {
       const res = await getLoyaltyData(branchId);
       if (res.success) {
         setCustomers(res.data.customers as CustomerLoyalty[]);
-        setRewards(res.data.rewards as LoyaltyReward[]);
+        setRewards(
+          res.data.rewards.map((r: any) => ({
+            id: r.id,
+            name: r.name,
+            description: r.description || "",
+            pointsCost: r.points_cost,
+            active: r.active,
+          }))
+        );
       }
     } catch (err) {
       console.error(err);
@@ -452,14 +573,13 @@ export default function SettingsPage() {
       </div>
 
       {/* Unified Notion-Style Horizontal Scroll Tab List */}
-      <div className="flex bg-[var(--bg-raised)] p-1 rounded-xl border border-[var(--border)] w-full overflow-x-auto gap-1">
+      <div className="flex bg-white p-1 rounded-lg border border-[#EAEAEA] w-full overflow-x-auto gap-1 shadow-sm">
         {[
           { key: "profile", label: "Profile", icon: User },
           { key: "business", label: "Business & Branches", icon: Building2 },
           { key: "team", label: "Team / Staff", icon: Users },
           { key: "loyalty", label: "Loyalty CRM", icon: Gift },
           { key: "integrations", label: "Integrations", icon: Layers },
-          { key: "billing", label: "Billing & Plans", icon: CreditCard },
         ].map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.key;
@@ -468,10 +588,10 @@ export default function SettingsPage() {
               key={tab.key}
               onClick={() => setActiveTab(tab.key as typeof activeTab)}
               className={cn(
-                "flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap",
+                "flex items-center gap-1.5 px-4 py-2 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap",
                 isActive
-                  ? "bg-[var(--color-primary-500)] text-white shadow-sm"
-                  : "text-[var(--text-secondary)] hover:bg-[var(--bg-overlay)] hover:text-[var(--text-primary)]"
+                  ? "bg-[#111111] text-white"
+                  : "text-[#787774] hover:bg-[#F7F6F3] hover:text-[#111111]"
               )}
             >
               <Icon className="w-3.5 h-3.5" />
@@ -506,7 +626,7 @@ export default function SettingsPage() {
       )}
 
       {/* Main Form Box Container */}
-      <div className="glass rounded-xl border border-[var(--border)] p-6 bg-[var(--bg)] shadow-sm">
+      <div className="border border-[#EAEAEA] bg-white rounded-lg p-6 shadow-sm">
         <AnimatePresence mode="wait">
           <motion.div
             key={activeTab}
@@ -519,85 +639,89 @@ export default function SettingsPage() {
             {activeTab === "profile" && (
               <form onSubmit={handleProfileSave} className="space-y-6">
                 <div>
-                  <h3 className="text-sm font-bold text-[var(--text-primary)] mb-1">Personal Details</h3>
-                  <p className="text-[10px] text-[var(--text-muted)]">Configure your name, email address, and authentication details.</p>
+                  <h3 className="text-sm font-bold text-[#111111] mb-1">Personal Details</h3>
+                  <p className="text-[10px] text-[#A8A8A7]">Configure your name, email address, and authentication details.</p>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-[var(--text-secondary)] uppercase">Full Name</label>
+                    <label className="text-[10px] font-bold text-[#787774] uppercase">Full Name</label>
                     <input
                       type="text"
                       required
                       value={profileForm.name}
                       onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
-                      className="w-full px-3 py-2 bg-[var(--bg-raised)] border border-[var(--border)] rounded-lg text-xs focus:outline-none focus:border-[var(--color-primary-500)]"
+                      className="w-full px-3 py-2 bg-white border border-[#EAEAEA] rounded-[6px] text-xs text-[#111111] placeholder:text-[#A8A8A7] focus:outline-none focus:border-[#111111] transition-colors"
                     />
                   </div>
                   <div className="space-y-1.5 opacity-75">
-                    <label className="text-[10px] font-bold text-[var(--text-secondary)] uppercase">Email Address (Read-only)</label>
+                    <label className="text-[10px] font-bold text-[#787774] uppercase">Email Address (Read-only)</label>
                     <input
                       type="email"
                       disabled
                       value={profileForm.email}
-                      className="w-full px-3 py-2 bg-[var(--bg-overlay)] border border-[var(--border)] rounded-lg text-xs text-[var(--text-muted)] cursor-not-allowed"
+                      className="w-full px-3 py-2 bg-[#F7F6F3] border border-[#EAEAEA] rounded-[6px] text-xs text-[#A8A8A7] cursor-not-allowed"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-[var(--text-secondary)] uppercase">Phone Number</label>
+                    <label className="text-[10px] font-bold text-[#787774] uppercase">Phone Number</label>
                     <input
                       type="tel"
                       value={profileForm.phone}
                       onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })}
-                      className="w-full px-3 py-2 bg-[var(--bg-raised)] border border-[var(--border)] rounded-lg text-xs focus:outline-none focus:border-[var(--color-primary-500)]"
+                      className="w-full px-3 py-2 bg-white border border-[#EAEAEA] rounded-[6px] text-xs text-[#111111] placeholder:text-[#A8A8A7] focus:outline-none focus:border-[#111111] transition-colors"
                     />
                   </div>
                 </div>
 
-                <div className="border-t border-[var(--border)] pt-6 space-y-4">
+                <div className="border-t border-[#EAEAEA] pt-6 space-y-4">
                   <div>
-                    <h3 className="text-sm font-bold text-[var(--text-primary)] mb-1">Change Account Password</h3>
-                    <p className="text-[10px] text-[var(--text-muted)]">Leave blank to preserve current login credentials.</p>
+                    <h3 className="text-sm font-bold text-[#111111] mb-1">Change Account Password</h3>
+                    <p className="text-[10px] text-[#A8A8A7]">Leave blank to preserve current login credentials.</p>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-1.5">
-                      <label className="text-[10px] font-bold text-[var(--text-secondary)] uppercase">New Password</label>
+                      <label className="text-[10px] font-bold text-[#787774] uppercase">New Password</label>
                       <div className="relative">
                         <input
                           type={showPassword ? "text" : "password"}
                           value={profileForm.newPassword}
                           onChange={(e) => setProfileForm({ ...profileForm, newPassword: e.target.value })}
                           placeholder="••••••••"
-                          className="w-full px-3 py-2 bg-[var(--bg-raised)] border border-[var(--border)] rounded-lg text-xs focus:outline-none focus:border-[var(--color-primary-500)] pr-10"
+                          className="w-full px-3 py-2 bg-white border border-[#EAEAEA] rounded-[6px] text-xs text-[#111111] placeholder:text-[#A8A8A7] focus:outline-none focus:border-[#111111] transition-colors pr-10"
                         />
                         <button
                           type="button"
                           onClick={() => setShowPassword(!showPassword)}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-[#787774] hover:text-[#111111] cursor-pointer border-none bg-transparent"
                         >
                           {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                         </button>
                       </div>
                     </div>
                     <div className="space-y-1.5">
-                      <label className="text-[10px] font-bold text-[var(--text-secondary)] uppercase">Confirm New Password</label>
+                      <label className="text-[10px] font-bold text-[#787774] uppercase">Confirm New Password</label>
                       <input
                         type={showPassword ? "text" : "password"}
                         value={profileForm.confirmPassword}
                         onChange={(e) => setProfileForm({ ...profileForm, confirmPassword: e.target.value })}
                         placeholder="••••••••"
-                        className="w-full px-3 py-2 bg-[var(--bg-raised)] border border-[var(--border)] rounded-lg text-xs focus:outline-none focus:border-[var(--color-primary-500)]"
+                        className="w-full px-3 py-2 bg-white border border-[#EAEAEA] rounded-[6px] text-xs text-[#111111] placeholder:text-[#A8A8A7] focus:outline-none focus:border-[#111111] transition-colors"
                       />
                     </div>
                   </div>
                 </div>
 
-                <div className="border-t border-[var(--border)] pt-4 flex justify-end">
+                <div className="border-t border-[#EAEAEA] pt-4 flex justify-end">
                   <button
                     type="submit"
                     disabled={loading}
-                    className="px-4 py-2 text-xs font-bold text-white bg-[var(--color-primary-500)] hover:bg-[var(--color-primary-600)] rounded-lg flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    className="px-4 py-2.5 text-xs font-semibold text-white bg-[#111111] hover:bg-[#333333] rounded-[6px] flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors border-0"
                   >
-                    <Save className="w-3.5 h-3.5" />
+                    <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+                      <polyline points="17 21 17 13 7 13 7 21"/>
+                      <polyline points="7 3 7 8 15 8"/>
+                    </svg>
                     Save Profile Settings
                   </button>
                 </div>
@@ -889,129 +1013,157 @@ export default function SettingsPage() {
               </div>
             )}
 
+
             {/* INTEGRATIONS TAB */}
             {activeTab === "integrations" && (
               <div className="space-y-6">
                 <div>
                   <h3 className="text-sm font-bold text-[var(--text-primary)] mb-1">Third-Party Integrations</h3>
-                  <p className="text-[10px] text-[var(--text-muted)]">Connect external services, APIs, and review crawlers to your workspace.</p>
+                  <p className="text-[10px] text-[var(--text-muted)]">Connect external services, APIs, and review crawlers to your workspace settings.</p>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                   {/* Google Reviews */}
-                  <div className="p-4 border border-[var(--border)] bg-[var(--bg-raised)] rounded-xl space-y-3 shadow-sm flex flex-col justify-between">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 rounded-lg bg-amber-500/10 flex items-center justify-center text-amber-500 font-black">G</div>
-                        <div>
-                          <h4 className="text-xs font-bold text-[var(--text-primary)]">Google Business Profile</h4>
-                          <span className="text-[9px] text-[var(--color-success)] bg-[var(--color-success)]/10 px-1.5 py-0.5 rounded font-semibold">Active Sync</span>
+                  <div className="p-5 border border-[var(--border)] bg-[var(--bg-raised)] rounded-2xl shadow-sm flex flex-col justify-between space-y-4">
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-9 h-9 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-500 font-black text-sm">G</div>
+                          <div>
+                            <h4 className="text-xs font-bold text-[var(--text-primary)]">Google Business Profile</h4>
+                            <p className="text-[9px] text-[var(--text-muted)]">Sync business location reviews</p>
+                          </div>
+                        </div>
+                        <span className={cn(
+                          "text-[9px] px-2 py-0.5 rounded-full font-bold",
+                          businessSettings?.integrations?.google?.connected
+                            ? "bg-[var(--color-success)]/10 text-[var(--color-success)]"
+                            : "bg-[var(--bg-overlay)] text-[var(--text-muted)]"
+                        )}>
+                          {businessSettings?.integrations?.google?.connected ? "Active" : "Inactive"}
+                        </span>
+                      </div>
+
+                      <div className="space-y-3 text-[10px] font-semibold">
+                        <div className="space-y-1">
+                          <label className="text-[9px] uppercase text-[var(--text-muted)]">Google Place ID</label>
+                          <input
+                            type="text"
+                            placeholder="e.g. ChIJa123456789"
+                            value={googlePlaceId}
+                            onChange={(e) => setGooglePlaceId(e.target.value)}
+                            className="w-full px-3 py-2 rounded-xl bg-[var(--bg)] border border-[var(--border)] focus:outline-none focus:border-[var(--color-primary-500)]/50 text-xs"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[9px] uppercase text-[var(--text-muted)]">Sync Frequency</label>
+                          <select
+                            value={googleSyncFreq}
+                            onChange={(e) => setGoogleSyncFreq(e.target.value)}
+                            className="w-full px-3 py-2 rounded-xl bg-[var(--bg)] border border-[var(--border)] focus:outline-none text-xs text-[var(--text-primary)] font-bold"
+                          >
+                            <option value="1h">Every 1 Hour (Realtime)</option>
+                            <option value="6h">Every 6 Hours</option>
+                            <option value="24h">Daily (24 Hours)</option>
+                          </select>
                         </div>
                       </div>
-                      <p className="text-[10px] text-[var(--text-secondary)] mt-3 leading-relaxed">
-                        Crawls and updates new Google Business reviews automatically every hour. Enables AI review assistants.
-                      </p>
                     </div>
-                    <button className="w-full mt-2 py-1.5 text-[10px] font-bold border border-[var(--border)] hover:bg-[var(--bg-overlay)] rounded-lg">Configure Redirect</button>
+
+                    <div className="flex gap-2 pt-2">
+                      <button
+                        onClick={() => handleUpdateIntegrations("google", { connected: true, placeId: googlePlaceId, syncFrequency: googleSyncFreq })}
+                        className="flex-1 py-2 text-[10px] font-bold text-white bg-[var(--color-primary-500)] hover:bg-[var(--color-primary-600)] rounded-xl transition-all shadow-[var(--shadow-glow-sm)] cursor-pointer"
+                      >
+                        Save Configuration
+                      </button>
+                      {businessSettings?.integrations?.google?.connected && (
+                        <button
+                          onClick={() => {
+                            setGooglePlaceId("");
+                            handleUpdateIntegrations("google", { connected: false, placeId: "", syncFrequency: "1h" });
+                          }}
+                          className="px-3 py-2 text-[10px] font-bold text-[var(--color-error)] border border-[var(--color-error)]/20 hover:bg-[var(--color-error)]/5 rounded-xl cursor-pointer"
+                        >
+                          Disconnect
+                        </button>
+                      )}
+                    </div>
                   </div>
 
-                  {/* WhatsApp API */}
-                  <div className="p-4 border border-[var(--border)] bg-[var(--bg-raised)] rounded-xl space-y-3 shadow-sm flex flex-col justify-between">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 rounded-lg bg-emerald-500/10 flex items-center justify-center text-emerald-500"><Phone className="w-4 h-4" /></div>
-                        <div>
-                          <h4 className="text-xs font-bold text-[var(--text-primary)]">WhatsApp Notification API</h4>
-                          <span className="text-[9px] text-[var(--color-success)] bg-[var(--color-success)]/10 px-1.5 py-0.5 rounded font-semibold">Connected</span>
-                        </div>
-                      </div>
-                      <p className="text-[10px] text-[var(--text-secondary)] mt-3 leading-relaxed">
-                        Forwards digital menu orders and review triggers instantly to client WhatsApp numbers.
-                      </p>
-                    </div>
-                    <button className="w-full mt-2 py-1.5 text-[10px] font-bold border border-[var(--border)] hover:bg-[var(--bg-overlay)] rounded-lg">Manage Routing</button>
-                  </div>
+
 
                   {/* Razorpay Gateway */}
-                  <div className="p-4 border border-[var(--border)] bg-[var(--bg-raised)] rounded-xl space-y-3 shadow-sm flex flex-col justify-between">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-500"><CreditCard className="w-4 h-4" /></div>
-                        <div>
-                          <h4 className="text-xs font-bold text-[var(--text-primary)]">Razorpay Payment Gateway</h4>
-                          <span className="text-[9px] text-[var(--text-muted)] bg-[var(--bg-overlay)] px-1.5 py-0.5 rounded font-semibold">Not Connected</span>
+                  <div className="p-5 border border-[var(--border)] bg-[var(--bg-raised)] rounded-2xl shadow-sm flex flex-col justify-between space-y-4">
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-9 h-9 rounded-xl bg-blue-500/10 flex items-center justify-center text-blue-500 text-sm"><CreditCard className="w-4 h-4" /></div>
+                          <div>
+                            <h4 className="text-xs font-bold text-[var(--text-primary)]">Razorpay Gateway</h4>
+                            <p className="text-[9px] text-[var(--text-muted)]">Collect payments on digital menu</p>
+                          </div>
+                        </div>
+                        <span className={cn(
+                          "text-[9px] px-2 py-0.5 rounded-full font-bold",
+                          businessSettings?.integrations?.razorpay?.connected
+                            ? "bg-[var(--color-success)]/10 text-[var(--color-success)]"
+                            : "bg-[var(--bg-overlay)] text-[var(--text-muted)]"
+                        )}>
+                          {businessSettings?.integrations?.razorpay?.connected ? "Connected" : "Not Connected"}
+                        </span>
+                      </div>
+
+                      <div className="space-y-3 text-[10px] font-semibold">
+                        <div className="space-y-1">
+                          <label className="text-[9px] uppercase text-[var(--text-muted)]">Razorpay Key ID</label>
+                          <input
+                            type="text"
+                            placeholder="rzp_live_abc123"
+                            value={razorpayKeyId}
+                            onChange={(e) => setRazorpayKeyId(e.target.value)}
+                            className="w-full px-3 py-2 rounded-xl bg-[var(--bg)] border border-[var(--border)] focus:outline-none focus:border-[var(--color-primary-500)]/50 text-xs"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[9px] uppercase text-[var(--text-muted)]">Key Secret</label>
+                          <input
+                            type="password"
+                            placeholder="••••••••••••••••"
+                            value={razorpaySecret}
+                            onChange={(e) => setRazorpaySecret(e.target.value)}
+                            className="w-full px-3 py-2 rounded-xl bg-[var(--bg)] border border-[var(--border)] focus:outline-none focus:border-[var(--color-primary-500)]/50 text-xs"
+                          />
                         </div>
                       </div>
-                      <p className="text-[10px] text-[var(--text-secondary)] mt-3 leading-relaxed">
-                        Collect online payments from clients scanning table QR menus. Transactions reflect in orders.
-                      </p>
                     </div>
-                    <button className="w-full mt-2 py-1.5 text-[10px] font-bold bg-[var(--color-primary-500)] text-white hover:bg-[var(--color-primary-600)] rounded-lg cursor-pointer">Activate Razorpay</button>
-                  </div>
-                </div>
-              </div>
-            )}
 
-            {/* BILLING TAB */}
-            {activeTab === "billing" && (
-              <div className="space-y-6">
-                <div>
-                  <h3 className="text-sm font-bold text-[var(--text-primary)] mb-1">Billing Overview & Subscriptions</h3>
-                  <p className="text-[10px] text-[var(--text-muted)]">Check invoice receipts, active pricing plans, and usage limits.</p>
-                </div>
-
-                {/* Plan Highlights */}
-                <div className="border border-[var(--border)] rounded-xl p-5 bg-[var(--bg-raised)] space-y-4 flex flex-col sm:flex-row justify-between sm:items-center gap-4">
-                  <div className="space-y-1">
-                    <span className="text-[9px] uppercase font-bold tracking-wider text-[var(--text-muted)]">Current Workspace Tier</span>
-                    <h4 className="text-lg font-bold text-[var(--text-primary)] flex items-center gap-1.5">
-                      Growth Plan 
-                      <span className="text-[9px] bg-[var(--color-primary-500)]/15 text-[var(--color-primary-400)] px-2 py-0.5 rounded-full font-black">Active</span>
-                    </h4>
-                    <p className="text-[10px] text-[var(--text-secondary)]">Renews automatically on July 10, 2026. Billed annually.</p>
-                  </div>
-
-                  <button className="px-4 py-2 bg-[var(--color-primary-500)] hover:bg-[var(--color-primary-600)] text-white text-xs font-bold rounded-lg flex items-center gap-1 cursor-pointer">
-                    <Zap className="w-3.5 h-3.5 fill-white" /> Upgrade to Pro
-                  </button>
-                </div>
-
-                {/* Usage Logs */}
-                <div className="space-y-3">
-                  <h4 className="text-xs font-bold text-[var(--text-primary)]">Workspace Usage Limits</h4>
-                  
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs font-medium text-[var(--text-secondary)]">
-                    <div className="p-3 border border-[var(--border)] rounded-xl bg-[var(--bg)] space-y-1">
-                      <div className="flex justify-between">
-                        <span>Branches Used</span>
-                        <span className="font-bold text-[var(--text-primary)]">1 / 3</span>
-                      </div>
-                      <div className="w-full bg-[var(--border)] h-1.5 rounded-full overflow-hidden">
-                        <div className="bg-[var(--color-primary-500)] h-full w-[33%]" />
-                      </div>
-                    </div>
-                    <div className="p-3 border border-[var(--border)] rounded-xl bg-[var(--bg)] space-y-1">
-                      <div className="flex justify-between">
-                        <span>QR Codes Used</span>
-                        <span className="font-bold text-[var(--text-primary)]">14 / 25</span>
-                      </div>
-                      <div className="w-full bg-[var(--border)] h-1.5 rounded-full overflow-hidden">
-                        <div className="bg-[var(--color-primary-500)] h-full w-[56%]" />
-                      </div>
-                    </div>
-                    <div className="p-3 border border-[var(--border)] rounded-xl bg-[var(--bg)] space-y-1">
-                      <div className="flex justify-between">
-                        <span>Staff Accounts</span>
-                        <span className="font-bold text-[var(--text-primary)]">0 / 3</span>
-                      </div>
-                      <div className="w-full bg-[var(--border)] h-1.5 rounded-full overflow-hidden">
-                        <div className="bg-[var(--color-primary-500)] h-full w-[0%]" />
-                      </div>
+                    <div className="flex gap-2 pt-2">
+                      <button
+                        onClick={() => handleUpdateIntegrations("razorpay", { connected: true, keyId: razorpayKeyId, keySecret: razorpaySecret })}
+                        className="flex-1 py-2 text-[10px] font-bold text-white bg-[var(--color-primary-500)] hover:bg-[var(--color-primary-600)] rounded-xl transition-all shadow-[var(--shadow-glow-sm)] cursor-pointer"
+                      >
+                        {businessSettings?.integrations?.razorpay?.connected ? "Update Keys" : "Activate Gateway"}
+                      </button>
+                      {businessSettings?.integrations?.razorpay?.connected && (
+                        <button
+                          onClick={() => {
+                            setRazorpayKeyId("");
+                            setRazorpaySecret("");
+                            handleUpdateIntegrations("razorpay", { connected: false, keyId: "", keySecret: "" });
+                          }}
+                          className="px-3 py-2 text-[10px] font-bold text-[var(--color-error)] border border-[var(--color-error)]/20 hover:bg-[var(--color-error)]/5 rounded-xl cursor-pointer"
+                        >
+                          Disconnect
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
               </div>
             )}
+
+            {/* BILLING TAB REMOVED */}
           </motion.div>
         </AnimatePresence>
       </div>
