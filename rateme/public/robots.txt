@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://rateme-seven.vercel.app/sitemap.xml
+Sitemap: https://www.rateme.co.in/sitemap.xml
