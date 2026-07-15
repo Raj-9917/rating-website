@@ -71,7 +71,8 @@
       "rateme/AGENTS.md",
       "rateme/CLAUDE.md",
       "rateme/README.md",
-      "rateme/public/google6de9b216039ab024.html"
+      "rateme/public/google6de9b216039ab024.html",
+      "rateme/public/robots.txt"
     ],
     "paper": [],
     "image": [
@@ -84,15 +85,15 @@
     ],
     "video": []
   },
-  "total_files": 75,
-  "total_words": 89234,
+  "total_files": 76,
+  "total_words": 89366,
   "needs_graph": true,
   "warning": null,
   "skipped_sensitive": [],
   "graphifyignore_patterns": 20,
   "git": {
     "source_owner": "git",
-    "source_hash": "35e69b2cbddb5bd9191e3d678df85bd891aa40bc",
+    "source_hash": "0840a1d4457014872d286e074f4fff63b8c59c3d",
     "branches": [
       "main"
     ],
@@ -105,11 +106,11 @@
     "source": "default-auto",
     "root": ".",
     "git_root": ".",
-    "head": "35e69b2cbddb5bd9191e3d678df85bd891aa40bc",
-    "candidate_count": 120,
-    "included_count": 75,
+    "head": "0840a1d4457014872d286e074f4fff63b8c59c3d",
+    "candidate_count": 121,
+    "included_count": 76,
     "excluded_untracked_count": 1,
-    "excluded_ignored_count": 98859,
+    "excluded_ignored_count": 98868,
     "excluded_sensitive_count": 0,
     "missing_committed_count": 0,
     "warnings": [],
